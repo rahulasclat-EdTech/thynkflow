@@ -71,6 +71,7 @@ export default function AssignPage() {
   const { sortKey, sortDir, toggleSort, rows: sortedLeads } = useTableControls(leads, {})
   const [assignTo, setAssignTo]         = useState('')
   const [assignProduct, setAssignProduct] = useState('')
+  const [newStatus, setNewStatus]       = useState('')
   const [actionMode, setActionMode]     = useState('agent')
 
   // Load agents + products + schools on mount + fetch all leads for summary
@@ -175,6 +176,23 @@ export default function AssignPage() {
     finally { setSaving(false) }
   }
 
+  const handleChangeStatus = async () => {
+    if (!newStatus)       return toast.error('Select a status')
+    if (!selected.length) return toast.error('Select at least one lead')
+    const label = statuses.find(s => s.key === newStatus)?.label || newStatus
+    if (!window.confirm(`Change status of ${selected.length} leads to "${label}"?`)) return
+    setSaving(true)
+    try {
+      await api.post('/leads/bulk-status', { lead_ids: selected, status: newStatus })
+      toast.success(`${selected.length} leads moved to ${label}`)
+      setLeads(prev => prev.map(l => selected.includes(l.id) ? { ...l, status: newStatus } : l))
+      setAllLeads(prev => prev.map(l => selected.includes(l.id) ? { ...l, status: newStatus } : l))
+      setSelected([])
+      fetchLeads()
+    } catch (err) { toast.error(err.message || 'Status change failed') }
+    finally { setSaving(false) }
+  }
+
   const handleUnassign = async () => {
     if (!selected.length) return toast.error('Select at least one lead')
     if (!window.confirm(`Unassign ${selected.length} leads?`)) return
@@ -193,6 +211,7 @@ export default function AssignPage() {
   const handleAction = () => {
     if (actionMode === 'agent')    handleAssignAgent()
     if (actionMode === 'product')  handleAssignProduct()
+    if (actionMode === 'status')   handleChangeStatus()
     if (actionMode === 'unassign') handleUnassign()
   }
 
@@ -273,7 +292,7 @@ export default function AssignPage() {
 
           {/* Mode tabs */}
           <div className="flex gap-1 bg-white border border-indigo-200 rounded-xl p-1 shadow-sm">
-            {[['agent','👤 Assign Agent'],['product','📦 Assign Product'],['unassign','🔓 Unassign']].map(([mode, label]) => (
+            {[['agent','👤 Assign Agent'],['product','📦 Assign Product'],['status','🏷️ Change Status'],['unassign','🔓 Unassign']].map(([mode, label]) => (
               <button key={mode} onClick={() => setActionMode(mode)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${actionMode===mode ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}`}>
                 {label}
@@ -297,6 +316,14 @@ export default function AssignPage() {
             </select>
           )}
 
+          {actionMode === 'status' && (
+            <select value={newStatus} onChange={e => setNewStatus(e.target.value)}
+              className="border-2 border-indigo-200 rounded-xl px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-400 bg-white min-w-[200px]">
+              <option value="">— Select Status —</option>
+              {statuses.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+            </select>
+          )}
+
           {actionMode === 'unassign' && (
             <span className="text-sm text-red-600 font-semibold bg-red-50 px-3 py-1.5 rounded-lg border border-red-200">
               ⚠️ Removes agent from selected leads
@@ -306,11 +333,12 @@ export default function AssignPage() {
           <div className="flex-1" />
 
           <button onClick={handleAction}
-            disabled={saving || !selected.length || (actionMode==='agent' && !assignTo) || (actionMode==='product' && !assignProduct)}
+            disabled={saving || !selected.length || (actionMode==='agent' && !assignTo) || (actionMode==='product' && !assignProduct) || (actionMode==='status' && !newStatus)}
             className={`px-6 py-2.5 rounded-xl text-sm font-bold text-white shadow-md disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-95 ${actionMode==='unassign' ? 'bg-red-600 hover:bg-red-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}>
             {saving ? '⏳ Processing…'
               : actionMode === 'agent'   ? `Assign ${selected.length||''} Leads →`
               : actionMode === 'product' ? `Assign Product →`
+              : actionMode === 'status'  ? `Change Status${selected.length ? ` (${selected.length})` : ''} →`
               : `Unassign ${selected.length||''} Leads`}
           </button>
         </div>
