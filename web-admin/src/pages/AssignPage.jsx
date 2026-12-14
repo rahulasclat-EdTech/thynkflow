@@ -49,8 +49,7 @@ export default function AssignPage() {
   const [leads, setLeads]       = useState([])
   const [agents, setAgents]     = useState([])
   const [products, setProducts] = useState([])
-  const [schools, setSchools]   = useState([])
-  const [loading, setLoading]   = useState(true)
+    const [loading, setLoading]   = useState(true)
   const [saving, setSaving]     = useState(false)
   const [total, setTotal]       = useState(0)
   const [allLeads, setAllLeads] = useState([]) // for summary stats
@@ -59,7 +58,7 @@ export default function AssignPage() {
   const [search, setSearch]             = useState('')
   const [filterStatus, setFilterStatus] = useState('')
   const [filterAgent, setFilterAgent]   = useState('')
-  const [filterSchool, setFilterSchool] = useState('')
+  const [filterProduct, setFilterProduct] = useState('')
   const [filterUnassigned, setFilterUnassigned]       = useState(false)
   const [filterNoProduct, setFilterNoProduct]         = useState(false)
   const [filterUnassignedAgent, setFilterUnassignedAgent] = useState(false)
@@ -86,8 +85,6 @@ export default function AssignPage() {
     api.get('/leads', { params: { per_page: 1000 } }).then(r => {
       const rows = Array.isArray(r.data) ? r.data : (r.data?.data || [])
       setAllLeads(rows)
-      const list = [...new Set(rows.map(l => l.school_name).filter(Boolean))].sort((a,b) => a.localeCompare(b))
-      setSchools(list)
     }).catch(() => {})
   }, [])
 
@@ -107,7 +104,7 @@ export default function AssignPage() {
       const params = { per_page: perPage, page: 1 }
       if (search)           params.search      = search
       if (filterStatus)     params.status      = filterStatus
-      if (filterSchool)     params.school_name = filterSchool
+      if (filterProduct)    params.product_id  = filterProduct
       if (filterUnassignedAgent || filterUnassigned || activeTab === 'no_agent') {
         params.unassigned = 'true'
       } else if (filterAgent) {
@@ -128,7 +125,7 @@ export default function AssignPage() {
       setTotal(tot)
     } catch { toast.error('Failed to load leads') }
     finally { setLoading(false) }
-  }, [search, filterStatus, filterAgent, filterSchool, filterUnassigned, filterUnassignedAgent, filterNoProduct, perPage, activeTab])
+  }, [search, filterStatus, filterAgent, filterProduct, filterUnassigned, filterUnassignedAgent, filterNoProduct, perPage, activeTab])
 
   useEffect(() => { fetchLeads() }, [fetchLeads])
   useEffect(() => {
@@ -363,10 +360,10 @@ export default function AssignPage() {
           {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
 
-        <select value={filterSchool} onChange={e => setFilterSchool(e.target.value)}
+        <select value={filterProduct} onChange={e => setFilterProduct(e.target.value)}
           className="border-2 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
-          <option value="">All Schools</option>
-          {schools.map(s => <option key={s} value={s}>{s}</option>)}
+          <option value="">All Products</option>
+          {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
 
         {/* Quick filter chips */}
@@ -382,7 +379,7 @@ export default function AssignPage() {
           📦 No Product Only
         </button>
 
-        <button onClick={() => { setSearch(''); setFilterStatus(''); setFilterAgent(''); setFilterSchool(''); setFilterUnassignedAgent(false); setFilterNoProduct(false); setActiveTab('all') }}
+        <button onClick={() => { setSearch(''); setFilterStatus(''); setFilterAgent(''); setFilterProduct(''); setFilterUnassignedAgent(false); setFilterNoProduct(false); setActiveTab('all') }}
           className="border-2 rounded-xl px-3 py-2 text-sm text-slate-500 hover:bg-slate-50 font-medium">
           ✕ Clear
         </button>
