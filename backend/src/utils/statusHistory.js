@@ -45,4 +45,27 @@ async function logStatusChange(leadId, fromStatus, toStatus, changedBy) {
   }
 }
 
-module.exports = { logStatusChange }
+// Bulk version: `changes` is [{ id, from_status, product_id }] for leads that
+// have just been moved to `toStatus`. One INSERT instead of N round-trips.
+// Leads whose status didn't actually change are skipped, same as above.
+async function logStatusChangeBulk(changes, toStatus, changedBy) {
+  try {
+    const rows = (changes || []).filter(c => c.from_status !== toStatus)
+    if (!toStatus || !rows.length) return
+    const params = []
+    const values = rows.map((c, i) => {
+      params.push(c.id, c.from_status || null, toStatus, changedBy || null, c.product_id || null)
+      const b = i * 5
+      return `($${b+1},$${b+2},$${b+3},$${b+4},$${b+5})`
+    })
+    await db.query(
+      `INSERT INTO lead_status_history (lead_id, from_status, to_status, changed_by, product_id)
+       VALUES ${values.join(',')}`,
+      params
+    )
+  } catch (err) {
+    console.error('[statusHistory] logStatusChangeBulk error:', err.message)
+  }
+}
+
+module.exports = { logStatusChange, logStatusChangeBulk }

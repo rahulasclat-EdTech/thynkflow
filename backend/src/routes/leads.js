@@ -7,7 +7,7 @@ const db      = require('../config/db');
 const { auth, adminOnly } = require('../middleware/auth');
 const { createNotif } = require('./notifications')
 const { notifyLeadAssignedEmail } = require('./reminders');
-const { logStatusChange } = require('../utils/statusHistory');
+const { logStatusChange, logStatusChangeBulk } = require('../utils/statusHistory');
 
 const router  = express.Router();
 const storage = multer.memoryStorage();
@@ -314,6 +314,43 @@ router.patch('/:id/status', auth, async (req, res) => {
     if (!rows.length) return res.status(404).json({ success: false, message: 'Lead not found' })
     logStatusChange(req.params.id, prevStatus, status, req.user.id) // fire-and-forget
     res.json({ success: true, data: rows[0] })
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message })
+  }
+})
+
+// ══════════════════════════════════════════════════════════════
+//  POST /api/leads/bulk-status — change status of many leads at once
+//  body: { lead_ids: [uuid...], status: 'hot' }
+// ══════════════════════════════════════════════════════════════
+router.post('/bulk-status', auth, async (req, res) => {
+  try {
+    const lead_ids = req.body.lead_ids || req.body.leads || []
+    const status   = (req.body.status || '').toString().trim()
+
+    if (!Array.isArray(lead_ids) || !lead_ids.length)
+      return res.status(400).json({ success: false, message: 'No leads selected' })
+    if (!status)
+      return res.status(400).json({ success: false, message: 'Status is required' })
+    if (status.length > 30)
+      return res.status(400).json({ success: false, message: 'Invalid status' })
+
+    // Single statement: update + capture each lead's previous status / product
+    const { rows } = await db.query(
+      `UPDATE leads l
+          SET status = $1, updated_at = NOW()
+         FROM (SELECT id, status AS prev_status FROM leads WHERE id = ANY($2::uuid[])) old
+        WHERE l.id = old.id
+      RETURNING l.id, old.prev_status AS from_status, l.product_id`,
+      [status, lead_ids]
+    )
+
+    logStatusChangeBulk(rows, status, req.user.id) // fire-and-forget, same as single update
+    res.json({
+      success: true,
+      updated: rows.length,
+      changed: rows.filter(r => r.from_status !== status).length,
+    })
   } catch (err) {
     res.status(500).json({ success: false, message: err.message })
   }
