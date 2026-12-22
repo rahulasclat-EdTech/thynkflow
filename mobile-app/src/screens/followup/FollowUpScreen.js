@@ -16,6 +16,7 @@
 // with counts and drill-down, matching what the backend already groups
 // follow-ups into.
 import React, { useEffect, useState, useCallback, useRef } from 'react'
+import { useFocusEffect } from '@react-navigation/native'
 import {
   View, Text, FlatList, TouchableOpacity, TextInput,
   RefreshControl, ActivityIndicator, StyleSheet,
@@ -146,12 +147,15 @@ export default function FollowUpScreen({ navigation }) {
 
   useEffect(() => { setLoading(true); fetchFollowups() }, [fetchFollowups])
 
+  // Refresh after returning from Post Call or another tab
+  useFocusEffect(useCallback(() => { fetchFollowups() }, [fetchFollowups]))
+
   const handleCall = (fu) => {
     const phone = (fu.phone || fu.lead_phone || '').replace(/\s+/g,'')
     if (!phone) return Alert.alert('No phone number')
     calledLeadRef.current = { id: fu.lead_id, name: fu.lead_name || fu.contact_name, phone }
     Linking.openURL(`tel:${phone}`)
-    api.post(`/leads/${fu.lead_id}/communications`,{type:'call',direction:'outbound',note:'Follow-up call',is_followup:true}).catch(()=>{})
+    api.post(`/leads/${fu.lead_id}/communications`,{type:'call',direction:'outbound',note:'Follow-up call',is_followup:true,auto:true}).catch(()=>{})
   }
 
   const handleWhatsApp = (fu) => {
@@ -315,7 +319,7 @@ export default function FollowUpScreen({ navigation }) {
                 if (callLead) {
                   const lead = callLead
                   requestAnimationFrame(() => setTimeout(
-                    () => navigation.navigate('Leads',{screen:'PostCall',params:{lead}}), 250))
+                    () => navigation.navigate('PostCall',{lead}), 250))
                 }
               }}>
                 <Text style={{fontSize:14,fontWeight:'700',color:'#fff'}}>Update Call →</Text>

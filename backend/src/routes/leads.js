@@ -97,6 +97,13 @@ router.get('/', auth, async (req, res) => {
 
     const whereStr = where.length ? 'WHERE ' + where.join(' AND ') : ''
 
+    // Default is newest-created first (web admin). `?sort=updated_asc` puts the
+    // longest-untouched leads on top and just-updated ones at the bottom.
+    // l.id is a tie-breaker so bulk imports don't shuffle between pages.
+    const listOrder = req.query.sort === 'updated_asc'
+      ? 'l.updated_at ASC NULLS FIRST, l.created_at ASC, l.id'
+      : 'l.created_at DESC'
+
     // Get total count
     const { rows: countRows } = await db.query(
       `SELECT COUNT(*) as total FROM leads l ${whereStr}`,
@@ -138,7 +145,7 @@ router.get('/', auth, async (req, res) => {
       LEFT JOIN users    u ON l.assigned_to  = u.id
       LEFT JOIN products p ON l.product_id   = p.id
       ${whereStr}
-      ORDER BY ${dupOnly ? `${NORM_L}, l.created_at ASC` : 'l.created_at DESC'}
+      ORDER BY ${dupOnly ? `${NORM_L}, l.created_at ASC` : listOrder}
       LIMIT $${i++} OFFSET $${i++}
     `, [...params, per_page, offset])
 

@@ -43,6 +43,8 @@ async function insertCallLog(lead_id, user_id, discussion, next_followup_date) {
 
   const sql = `INSERT INTO call_logs (${insertCols.join(', ')}) VALUES (${placeholders.join(', ')})`
   await db.query(sql, insertVals)
+  // A new note / follow-up counts as attending the lead
+  await db.query(`UPDATE leads SET updated_at = NOW() WHERE id = $1`, [lead_id])
 }
 
 async function getFollowups(user, section = 'all', filters = {}) {

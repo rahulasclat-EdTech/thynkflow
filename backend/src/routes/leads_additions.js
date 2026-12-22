@@ -143,7 +143,7 @@ router.get('/:id/communications', auth, async (req, res) => {
 // unaffected — those can legitimately happen multiple times a day.
 router.post('/:id/communications', auth, async (req, res) => {
   try {
-    const { type, direction, note, duration_sec, is_followup } = req.body;
+    const { type, direction, note, duration_sec, is_followup, auto } = req.body;
     if (!['call', 'whatsapp', 'email'].includes(type)) {
       return res.status(400).json({ success: false, message: 'type must be call, whatsapp, or email' });
     }
@@ -171,6 +171,12 @@ router.post('/:id/communications', auth, async (req, res) => {
       } catch (e) { console.error('follow-up detection error:', e.message); }
     }
 
+    // Logged activity moves the lead's update time. `auto` marks the log the
+    // app writes just by tapping Call, which is not an update on its own.
+    const touchLead = async () => {
+      if (!auto) await db.query(`UPDATE leads SET updated_at = NOW() WHERE id = $1`, [req.params.id]);
+    };
+
     if (type === 'call') {
       const { rows: existing } = await db.query(
         `SELECT id, is_followup FROM communication_logs
@@ -194,6 +200,7 @@ router.post('/:id/communications', auth, async (req, res) => {
             RETURNING *`,
           [req.user.id, direction || 'outbound', note || '', duration_sec || null, keepFollowupTag, existing[0].id]
         );
+        await touchLead();
         return res.status(200).json({ success: true, data: rows[0], updated: true });
       }
     }
@@ -204,6 +211,7 @@ router.post('/:id/communications', auth, async (req, res) => {
        RETURNING *`,
       [req.params.id, req.user.id, type, direction || 'outbound', note || '', duration_sec || null, followupFlag]
     );
+    await touchLead();
     res.status(201).json({ success: true, data: rows[0] });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

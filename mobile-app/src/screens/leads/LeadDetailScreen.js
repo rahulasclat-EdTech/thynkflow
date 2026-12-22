@@ -165,7 +165,7 @@ export default function LeadDetailScreen({ route, navigation }) {
   const logComm = async (type, note='') => {
     setSavingComm(true)
     try {
-      await api.post(`/leads/${lead.id}/communications`,{type,direction:'outbound',note:note||commNote||''})
+      await api.post(`/leads/${lead.id}/communications`,{type,direction:'outbound',note:note||commNote||'',auto:!commNote})
       if (followUpDate && type==='call') {
         await api.post('/followups',{lead_id:lead.id,follow_up_date:followUpDate,notes:commNote||''}).catch(()=>{})
         setFollowUpDate('')

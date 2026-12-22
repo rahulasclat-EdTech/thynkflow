@@ -74,10 +74,22 @@ function LeadsStack() {
   )
 }
 
+// Post Call lives in this stack too, so saving or going back returns to Follow-ups
+function FollowUpsStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="FollowUpsList" component={FollowUpScreen} />
+      <Stack.Screen name="PostCall"      component={PostCallScreen} />
+    </Stack.Navigator>
+  )
+}
+
 function MainTabs() {
   const INDIGO = '#4F46E5'
   return (
     <Tab.Navigator
+      initialRouteName="FollowUps"
+      backBehavior="initialRoute"
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: INDIGO,
@@ -100,7 +112,7 @@ function MainTabs() {
       <Tab.Screen name="Dashboard" component={DashboardScreen} />
       <Tab.Screen name="Leads"     component={LeadsStack} />
       <Tab.Screen name="Products"  component={ProductScreen} />
-      <Tab.Screen name="FollowUps" component={FollowUpScreen} options={{ title: 'Follow-ups' }} />
+      <Tab.Screen name="FollowUps" component={FollowUpsStack} options={{ title: 'Follow-ups' }} />
       <Tab.Screen name="Reports"   component={ReportsScreen} />
       <Tab.Screen name="Chat"      component={ChatNavigator} />
       <Tab.Screen name="Profile"   component={ProfileScreen} />

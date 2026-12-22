@@ -1,5 +1,6 @@
 // mobile-app/src/screens/leads/LeadsScreen.js
 import React, { useEffect, useState, useCallback, useRef } from 'react'
+import { useFocusEffect } from '@react-navigation/native'
 import {
   View, Text, FlatList, TouchableOpacity, TextInput,
   RefreshControl, ActivityIndicator, StyleSheet,
@@ -81,6 +82,8 @@ export default function LeadsScreen({ navigation }) {
   const appStateRef  = useRef(AppState.currentState)
   const calledLeadRef = useRef(null)
   const PER_PAGE = 20
+  const pageRef = useRef(1)
+  pageRef.current = page
 
   // Detect return from phone call
   useEffect(() => {
@@ -95,10 +98,13 @@ export default function LeadsScreen({ navigation }) {
     return () => sub.remove()
   }, [])
 
-  const fetchLeads = useCallback(async (pageNum = 1, append = false) => {
-    if (pageNum === 1) setLoading(true); else setLoadingMore(true)
+  // silent: reload everything already on screen in one request, without the
+  // spinner, so the list re-orders in place and keeps the scroll position.
+  const fetchLeads = useCallback(async (pageNum = 1, append = false, silent = false) => {
+    if (append) setLoadingMore(true); else if (!silent) setLoading(true)
+    const size = silent ? Math.min(pageRef.current * PER_PAGE, 1000) : PER_PAGE
     try {
-      const params = new URLSearchParams({ page: pageNum, per_page: PER_PAGE,
+      const params = new URLSearchParams({ page: pageNum, per_page: size, sort: 'updated_asc',
         ...(search && { search }), ...(filterStatus && { status: filterStatus }),
         ...(filterProduct && { product_id: filterProduct }),
         ...(filterAgent && { assigned_to: filterAgent }),
@@ -113,13 +119,23 @@ export default function LeadsScreen({ navigation }) {
       const raw = res.data
       const rows = Array.isArray(raw) ? raw : (raw?.data || [])
       const total = res.total ?? rows.length
-      if (append) setLeads(p => [...p, ...rows]); else setLeads(rows)
-      setHasMore(pageNum * PER_PAGE < total)
+      // Order can shift between page loads, so skip rows already on screen
+      if (append) setLeads(p => [...p, ...rows.filter(r => !p.some(x => x.id === r.id))]); else setLeads(rows)
+      setHasMore((pageNum - 1) * size + rows.length < total)
     } catch (e) { console.log(e.message) }
     finally { setLoading(false); setLoadingMore(false); setRefreshing(false) }
   }, [search, filterStatus, filterProduct, filterAgent, filterDuplicates])
 
   useEffect(() => { setPage(1); fetchLeads(1) }, [fetchLeads])
+
+  // Re-order after returning from Detail / Post Call / another tab
+  const hasFocused = useRef(false)
+  const fetchRef = useRef(fetchLeads)
+  fetchRef.current = fetchLeads
+  useFocusEffect(useCallback(() => {
+    if (hasFocused.current) fetchRef.current(1, false, true)
+    hasFocused.current = true
+  }, []))
 
   useEffect(() => {
     Promise.all([api.get('/products/active'), api.get('/users'), api.get('/settings')]).then(([p, u, s]) => {
@@ -156,7 +172,7 @@ export default function LeadsScreen({ navigation }) {
     if (!phone) return Alert.alert('No phone number')
     calledLeadRef.current = lead
     Linking.openURL(`tel:${phone}`)
-    api.post(`/leads/${lead.id}/communications`, { type:'call', direction:'outbound', note:'Call from app' }).catch(()=>{})
+    api.post(`/leads/${lead.id}/communications`, { type:'call', direction:'outbound', note:'Call from app', auto:true }).catch(()=>{})
   }
 
   const handleWhatsApp = (lead) => {
@@ -348,10 +364,10 @@ export default function LeadsScreen({ navigation }) {
       )}
 
       <LeadFormModal visible={showCreate} onClose={()=>setShowCreate(false)}
-        onSave={()=>{setPage(1);fetchLeads(1)}} products={products} agents={agents} leadTypes={leadTypes} />
+        onSave={()=>fetchLeads(1, false, true)} products={products} agents={agents} leadTypes={leadTypes} />
 
       <LeadFormModal visible={!!editingLead} editLead={editingLead} onClose={()=>setEditingLead(null)}
-        onSave={()=>{setPage(1);fetchLeads(1)}} products={products} agents={agents} leadTypes={leadTypes} />
+        onSave={()=>fetchLeads(1, false, true)} products={products} agents={agents} leadTypes={leadTypes} />
 
       <Modal visible={showPostCallPrompt} transparent animationType="slide">
         <View style={s.popupOverlay}>
