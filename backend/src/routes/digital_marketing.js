@@ -185,22 +185,29 @@ function readTask(body) {
   const title = String(body.title || '').trim()
   if (!title) throw fail(400, 'Task name is required')
   if (!TYPES.includes(body.task_type)) throw fail(400, 'Choose a task type')
-  return { title, type: body.task_type, details: body.details || null, projectId: toId(body.project_id) }
+  return { title, type: body.task_type, details: body.details || null }
 }
 
+// One new task per selected project, saved together or not at all.
 router.post('/tasks', auth, adminOnly, wrap(async (req, res) => {
   const t = readTask(req.body)
-  const { rows: [project] } = await db.query(`SELECT id FROM dm_projects WHERE id=$1`, [t.projectId])
-  if (!project) throw fail(400, 'Project not found')
-  const { rows } = await db.query(
-    `INSERT INTO dm_tasks (project_id, title, details, task_type, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-    [t.projectId, t.title, t.details, t.type, req.user.id])
-  res.status(201).json({ success: true, data: rows[0] })
+  if (!Array.isArray(req.body.project_ids) || !req.body.project_ids.length) throw fail(400, 'Select at least one project')
+  const ids = [...new Set(req.body.project_ids.map(toId))]
+  const { rows } = await db.query(`
+    INSERT INTO dm_tasks (project_id, title, details, task_type, created_by)
+    SELECT p.id, $2::varchar, $3::text, $4::varchar, $5::uuid FROM dm_projects p
+    WHERE p.id = ANY($1::int[]) AND p.is_active
+      AND (SELECT COUNT(*) FROM dm_projects WHERE id = ANY($1::int[]) AND is_active) = cardinality($1::int[])
+    RETURNING *`,
+    [ids, t.title, t.details, t.type, req.user.id])
+  if (!rows.length) throw fail(400, 'A selected project is missing or inactive')
+  res.status(201).json({ success: true, data: rows })
 }))
 
 router.put('/tasks/:id', auth, adminOnly, wrap(async (req, res) => {
   const id = toId(req.params.id)
   const t = readTask(req.body)
+  const projectId = toId(req.body.project_id)
   const active = req.body.is_active !== false
   const { rows: [old] } = await db.query(
     `SELECT task_type, is_active, EXISTS(SELECT 1 FROM dm_assignments WHERE task_id=$1) AS used
@@ -211,7 +218,7 @@ router.put('/tasks/:id', auth, adminOnly, wrap(async (req, res) => {
   await syncInstances()
   const { rows } = await db.query(
     `UPDATE dm_tasks SET project_id=$1, title=$2, details=$3, task_type=$4, is_active=$5 WHERE id=$6 RETURNING *`,
-    [t.projectId, t.title, t.details, t.type, active, id])
+    [projectId, t.title, t.details, t.type, active, id])
   if (!old.is_active && active) await db.query(
     `UPDATE dm_assignments SET effective_from = GREATEST(start_date, $2::date), generated_through = NULL WHERE task_id=$1`,
     [id, todayIST()])
