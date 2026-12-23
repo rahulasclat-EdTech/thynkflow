@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
-import { TYPE_LABEL, WEEKDAYS, DAYS_PER_WEEK, dayNames, fmt } from '../../utils/dmReports'
+import { TYPE_LABEL, TASK_TYPES, WEEKDAYS, DAYS_PER_WEEK, dayNames, fmt } from '../../utils/dmReports'
 import { Badge, CheckList, DayPicker, Spinner } from './ui'
 
 const todayIST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
@@ -16,6 +16,8 @@ export default function Allocation() {
   const [due, setDue] = useState(todayIST())
   const [weekday, setWeekday] = useState(1)
   const [taskDays, setTaskDays] = useState({})
+  const [projectIds, setProjectIds] = useState([])
+  const [category, setCategory] = useState('')
   const [userFilter, setUserFilter] = useState('')
   const [saving, setSaving] = useState(false)
   const [editing, setEditing] = useState(null) // { id, days } while changing twice / thrice days
@@ -33,7 +35,19 @@ export default function Allocation() {
   useEffect(() => { load() }, [load])
   if (!rows) return <Spinner />
 
-  const chosen = tasks.filter(t => taskIds.includes(t.id))
+  // No project ticked means all projects.
+  const matches = (t, projects, type) => (!projects.length || projects.includes(t.project_id)) && (!type || t.category === type)
+  const projects = [...new Map(tasks.map(t => [t.project_id, { id: t.project_id, label: t.project_name }])).values()]
+  const visible = tasks.filter(t => matches(t, projectIds, category))
+
+  // Changing a filter unticks tasks it hides, so nothing unseen gets allocated.
+  const applyFilter = (nextProjects, nextType) => {
+    setProjectIds(nextProjects)
+    setCategory(nextType)
+    setTaskIds(ids => tasks.filter(t => ids.includes(t.id) && matches(t, nextProjects, nextType)).map(t => t.id))
+  }
+
+  const chosen = visible.filter(t => taskIds.includes(t.id))
   const has = type => chosen.some(t => t.task_type === type)
 
   const multi = chosen.filter(t => DAYS_PER_WEEK[t.task_type])
@@ -67,9 +81,17 @@ export default function Allocation() {
     <div className="space-y-5">
       <div className="card p-5 space-y-4">
         <h3 className="font-bold text-slate-700">Allocate tasks to users</h3>
+        <CheckList title="Projects" items={projects} selected={projectIds} onChange={ids => applyFilter(ids, category)} compact />
+        <label className="block max-w-xs">
+          <span className="dm-label">Task Type</span>
+          <select className="input" value={category} onChange={e => applyFilter(projectIds, e.target.value)}>
+            <option value="">All task types</option>
+            {TASK_TYPES.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
         <div className="grid md:grid-cols-2 gap-4">
           <CheckList title="Tasks" selected={taskIds} onChange={setTaskIds}
-            items={tasks.map(t => ({ id: t.id, label: `${t.project_name} · ${t.title} (${[t.category, TYPE_LABEL[t.task_type], `Qty ${t.qty}`].filter(Boolean).join(', ')})` }))} />
+            items={visible.map(t => ({ id: t.id, label: `${t.project_name} · ${t.title} (${[t.category, TYPE_LABEL[t.task_type], `Qty ${t.qty}`].filter(Boolean).join(', ')})` }))} />
           <CheckList title="Users" selected={userIds} onChange={setUserIds} items={users.map(u => ({ id: u.id, label: u.name }))} />
         </div>
         {multi.map(t => (

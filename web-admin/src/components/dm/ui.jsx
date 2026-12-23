@@ -36,7 +36,8 @@ export function Modal({ title, subtitle, onClose, children }) {
   )
 }
 
-export function CheckList({ title, items, selected, onChange }) {
+// compact: options sit side by side and the box only grows as tall as needed.
+export function CheckList({ title, items, selected, onChange, compact }) {
   const all = items.length > 0 && items.every(i => selected.includes(i.id))
   return (
     <div>
@@ -44,7 +45,7 @@ export function CheckList({ title, items, selected, onChange }) {
         <span className="dm-label">{title} ({selected.length})</span>
         <button type="button" className="text-xs text-indigo-600" onClick={() => onChange(all ? [] : items.map(i => i.id))}>{all ? 'Clear' : 'Select all'}</button>
       </div>
-      <div className="border border-slate-200 rounded-lg h-52 overflow-y-auto p-2 space-y-1">
+      <div className={`border border-slate-200 rounded-lg overflow-y-auto p-2 ${compact ? 'max-h-32 flex flex-wrap gap-x-6 gap-y-1' : 'h-52 space-y-1'}`}>
         {items.map(i => (
           <label key={i.id} className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
             <input type="checkbox" className="mt-1" checked={selected.includes(i.id)}
