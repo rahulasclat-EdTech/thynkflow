@@ -3,7 +3,7 @@ import toast from 'react-hot-toast'
 import * as XLSX from 'xlsx'
 import api from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
-import { GROUPS, TYPE_LABEL, STATE_META, state, summarise, repeatKey, fmt, fmtDay, addDays, mondayOf } from '../../utils/dmReports'
+import { GROUPS, TYPE_LABEL, TASK_TYPES, STATE_META, state, summarise, repeatKey, fmt, fmtDay, addDays, mondayOf } from '../../utils/dmReports'
 import { Badge, Links, Spinner } from './ui'
 
 const todayIST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
@@ -18,7 +18,7 @@ function DetailTable({ rows, today, missed, onCancel }) {
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead><tr className="text-left text-xs uppercase text-slate-500 bg-slate-50">
-          {['Due date', 'User', 'Project / Task', 'Type', 'Status', 'Completed on', 'Comment & links'].map(h => <th key={h} className="px-3 py-2">{h}</th>)}
+          {['Due date', 'User', 'Project / Task', 'Task Type', 'Frequency', 'Status', 'Completed on', 'Comment & links'].map(h => <th key={h} className="px-3 py-2">{h}</th>)}
           {onCancel && <th />}
         </tr></thead>
         <tbody>
@@ -30,6 +30,7 @@ function DetailTable({ rows, today, missed, onCancel }) {
                 <td className="px-3 py-2 whitespace-nowrap">{fmtDay(r.due_date)}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{r.user_name}</td>
                 <td className="px-3 py-2"><span className="text-slate-500">{r.project_name}</span><br />{r.task_title}</td>
+                <td className="px-3 py-2">{r.category || '—'}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{TYPE_LABEL[r.task_type]}</td>
                 <td className="px-3 py-2 space-y-1">
                   <Badge cls={STATE_META[st].cls}>{STATE_META[st].label}</Badge>
@@ -42,7 +43,7 @@ function DetailTable({ rows, today, missed, onCancel }) {
               </tr>
             )
           })}
-          {!rows.length && <tr><td colSpan={8} className="px-3 py-8 text-center text-slate-500">Nothing to show for this period.</td></tr>}
+          {!rows.length && <tr><td colSpan={9} className="px-3 py-8 text-center text-slate-500">Nothing to show for this period.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -52,7 +53,7 @@ function DetailTable({ rows, today, missed, onCancel }) {
 export default function Reports() {
   const { isAdmin } = useAuth()
   const today0 = todayIST()
-  const [filters, setFilters] = useState({ from: `${today0.slice(0, 7)}-01`, to: today0, user_id: '', project_id: '' })
+  const [filters, setFilters] = useState({ from: `${today0.slice(0, 7)}-01`, to: today0, user_id: '', project_id: '', category: '' })
   const [view, setView] = useState(isAdmin ? 'user' : 'day')
   const [data, setData] = useState(null)
   const [users, setUsers] = useState([])
@@ -99,7 +100,7 @@ export default function Reports() {
   }
 
   const detailSheet = items => items.map(r => ({
-    'Due date': r.due_date, User: r.user_name, Project: r.project_name, Task: r.task_title, Type: TYPE_LABEL[r.task_type],
+    'Due date': r.due_date, User: r.user_name, Project: r.project_name, Task: r.task_title, 'Task Type': r.category || '', Frequency: TYPE_LABEL[r.task_type],
     Status: STATE_META[state(r, today)].label, 'Completed on': r.completed_date || '', Comment: r.comment || '',
     Links: (r.links || []).join('\n'), 'Times missed (repeat)': r.status !== 'completed' ? missed.get(repeatKey(r)) || '' : '',
   }))
@@ -110,7 +111,7 @@ export default function Reports() {
     const safe = list => list.map(o => Object.fromEntries(Object.entries(o).map(([k, v]) =>
       [k, typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v])))
     const add = (name, sheet) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(safe(sheet)), name)
-    const repeatSheet = repeats.map(r => ({ User: r.user_name, Project: r.project_name, Task: r.task_title, Type: TYPE_LABEL[r.task_type], 'Times missed': r.missed, 'First missed': r.oldest, 'Last missed': r.latest }))
+    const repeatSheet = repeats.map(r => ({ User: r.user_name, Project: r.project_name, Task: r.task_title, 'Task Type': r.category || '', Frequency: TYPE_LABEL[r.task_type], 'Times missed': r.missed, 'First missed': r.oldest, 'Last missed': r.latest }))
     if (isGroup) {
       add(GROUPS[view].label, summary.map(s => ({ [GROUPS[view].head]: s.name, Total: s.total, Completed: s.completed, 'Done late': s.late, Pending: s.pending, Overdue: s.overdue, Upcoming: s.upcoming, 'Completion %': s.pct ?? '' })))
       add('Detail', detailSheet(rows))
@@ -131,6 +132,10 @@ export default function Reports() {
         <label><span className="dm-label">Project</span>
           <select className="input" value={filters.project_id} onChange={e => set({ project_id: e.target.value })}>
             <option value="">All projects</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select></label>
+        <label><span className="dm-label">Task Type</span>
+          <select className="input" value={filters.category} onChange={e => set({ category: e.target.value })}>
+            <option value="">All task types</option>{TASK_TYPES.map(c => <option key={c} value={c}>{c}</option>)}
           </select></label>
         <div className="flex gap-1 flex-wrap">
           {presets.map(([label, from, to]) => <button key={label} className="btn-secondary" onClick={() => set({ from, to })}>{label}</button>)}
@@ -208,20 +213,21 @@ export default function Reports() {
             <p className="px-3 py-2 text-xs text-slate-500">Same task missed 2 or more times by the same user and still open. Counts all dates, not only the range above.</p>
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs uppercase text-slate-500 bg-slate-50">
-                {['User', 'Project / Task', 'Type', 'Times missed', 'First missed', 'Last missed'].map(h => <th key={h} className="px-3 py-2">{h}</th>)}
+                {['User', 'Project / Task', 'Task Type', 'Frequency', 'Times missed', 'First missed', 'Last missed'].map(h => <th key={h} className="px-3 py-2">{h}</th>)}
               </tr></thead>
               <tbody>
                 {repeats.map(r => (
                   <tr key={repeatKey(r)} className="border-t border-red-100 bg-red-50">
                     <td className="px-3 py-2 font-medium">{r.user_name}</td>
                     <td className="px-3 py-2">{r.project_name} · {r.task_title}</td>
+                    <td className="px-3 py-2">{r.category || '—'}</td>
                     <td className="px-3 py-2">{TYPE_LABEL[r.task_type]}</td>
                     <td className="px-3 py-2"><Badge cls="bg-red-600 text-white">×{r.missed}</Badge></td>
                     <td className="px-3 py-2">{fmtDay(r.oldest)}</td>
                     <td className="px-3 py-2">{fmtDay(r.latest)}</td>
                   </tr>
                 ))}
-                {!repeats.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-slate-500">No repeat pending tasks.</td></tr>}
+                {!repeats.length && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-500">No repeat pending tasks.</td></tr>}
               </tbody>
             </table>
           </div>

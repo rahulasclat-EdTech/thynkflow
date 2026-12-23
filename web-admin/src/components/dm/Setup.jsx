@@ -1,18 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
-import { TYPE_LABEL } from '../../utils/dmReports'
-import { Badge, CheckList, Modal, Spinner } from './ui'
+import { TYPE_LABEL, TASK_TYPES, DAYS_PER_WEEK, dayNames } from '../../utils/dmReports'
+import { Badge, CheckList, DayPicker, Modal, Spinner } from './ui'
 
 function EditModal({ kind, item, projects, onClose, onSaved }) {
   const isTask = kind === 'tasks'
   const [form, setForm] = useState(item)
   const isNewTask = isTask && !item.id
   const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }))
+  const need = isTask ? DAYS_PER_WEEK[form.task_type] : undefined
 
   const save = async e => {
     e.preventDefault()
     if (isNewTask && !form.project_ids.length) return toast.error('Select at least one project')
+    if (need && (form.weekdays || []).length !== need) return toast.error(`Select ${need} days`)
     try {
       if (item.id) await api.put(`/digital-marketing/${kind}/${item.id}`, form)
       else await api.post(`/digital-marketing/${kind}`, form)
@@ -44,13 +46,26 @@ function EditModal({ kind, item, projects, onClose, onSaved }) {
         </label>
         {isTask && (
           <label className="block">
-            <span className="dm-label">Task type *</span>
-            <select className="input" required value={form.task_type || ''} onChange={set('task_type')}>
-              <option value="">Select type…</option>
+            <span className="dm-label">Task Type *</span>
+            <select className="input" required value={form.category || ''} onChange={set('category')}>
+              <option value="">Select task type…</option>
+              {TASK_TYPES.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+        )}
+        {isTask && (
+          <label className="block">
+            <span className="dm-label">Frequency *</span>
+            <select className="input" required value={form.task_type || ''}
+              onChange={e => setForm(f => ({ ...f, task_type: e.target.value, weekdays: [] }))}>
+              <option value="">Select frequency…</option>
               {Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </label>
         )}
+        {need && <DayPicker label="Days every week" count={need} value={form.weekdays || []}
+          onChange={weekdays => setForm(f => ({ ...f, weekdays }))} />}
+        {need && item.id && <p className="text-xs text-slate-500">New days apply to new allocations. Change existing users on the Allocation tab.</p>}
         <label className="block">
           <span className="dm-label">{isTask ? 'Instructions' : 'Description'}</span>
           <textarea className="input" rows={3} value={form[isTask ? 'details' : 'description'] || ''} onChange={set(isTask ? 'details' : 'description')} />
@@ -121,19 +136,20 @@ export default function Setup() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs uppercase text-slate-500 bg-slate-50">
-              <th className="px-4 py-2">Task</th><th className="px-4 py-2">Project</th><th className="px-4 py-2">Type</th><th className="px-4 py-2">Users</th><th />
+              <th className="px-4 py-2">Task</th><th className="px-4 py-2">Project</th><th className="px-4 py-2">Task Type</th><th className="px-4 py-2">Frequency</th><th className="px-4 py-2">Users</th><th />
             </tr></thead>
             <tbody>
               {shown.map(t => (
                 <tr key={t.id} className="border-t border-slate-100">
                   <td className="px-4 py-2 font-medium text-slate-800">{t.title} {!t.is_active && <Badge cls="bg-slate-200 text-slate-600">Inactive</Badge>}</td>
                   <td className="px-4 py-2 text-slate-600">{t.project_name}</td>
-                  <td className="px-4 py-2"><Badge cls="bg-indigo-50 text-indigo-700">{TYPE_LABEL[t.task_type]}</Badge></td>
+                  <td className="px-4 py-2 text-slate-600">{t.category || <span className="text-amber-600">Not set</span>}</td>
+                  <td className="px-4 py-2"><Badge cls="bg-indigo-50 text-indigo-700">{TYPE_LABEL[t.task_type]}</Badge>{DAYS_PER_WEEK[t.task_type] && <div className="text-xs text-slate-500 mt-0.5">{dayNames(t.weekdays)}</div>}</td>
                   <td className="px-4 py-2 text-slate-600">{t.assignee_count}</td>
                   <td className="px-4 py-2 text-right"><button className="text-indigo-600 hover:underline" onClick={() => setEdit({ kind: 'tasks', item: t })}>Edit</button></td>
                 </tr>
               ))}
-              {!shown.length && <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-500">No tasks yet.</td></tr>}
+              {!shown.length && <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-500">No tasks yet.</td></tr>}
             </tbody>
           </table>
         </div>

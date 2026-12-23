@@ -13,11 +13,14 @@ const express = require('express')
 const db = require('../config/db')
 const { auth, adminOnly } = require('../middleware/auth')
 const { createNotif } = require('./notifications')
-const { occurrences, todayIST, addDays, dayOfWeek, mondayOf, isValidDate } = require('../utils/dmSchedule')
+const { DAYS_PER_WEEK, occurrences, todayIST, addDays, dayOfWeek, mondayOf, isValidDate } = require('../utils/dmSchedule')
 
 const router = express.Router()
 
-const TYPES = ['daily', 'weekly', 'monthly', 'as_required']
+const TYPES = ['daily', 'weekly', 'twice_weekly', 'thrice_weekly', 'monthly', 'as_required']
+// The kind of work ("Task Type" on screen; task_type holds the frequency).
+// Keep in step with TASK_TYPES in web-admin/src/utils/dmReports.js.
+const CATEGORIES = ['Creative Design', 'Blog Writing', 'Posting', 'SEO Activity', 'Website Activity', 'Report', 'Blog Posting', 'Blog Sharing']
 const STATUSES = ['pending', 'in_progress', 'completed']
 const OPEN = `('pending','in_progress')`
 
@@ -70,6 +73,9 @@ async function ensureTables() {
       updated_at        TIMESTAMPTZ DEFAULT NOW(),
       UNIQUE (assignment_id, period_date)
     );
+    ALTER TABLE dm_tasks       ADD COLUMN IF NOT EXISTS weekdays SMALLINT[];
+    ALTER TABLE dm_assignments ADD COLUMN IF NOT EXISTS weekdays SMALLINT[];
+    ALTER TABLE dm_tasks       ADD COLUMN IF NOT EXISTS category VARCHAR(40);
     CREATE INDEX IF NOT EXISTS idx_dm_instances_user_due ON dm_instances(user_id, due_date);
     CREATE INDEX IF NOT EXISTS idx_dm_instances_due ON dm_instances(due_date);
   `)
@@ -100,7 +106,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // ── Create due entries for recurring assignments ──────────────
 async function syncInstances(today = todayIST()) {
   const { rows } = await db.query(`
-    SELECT a.id, a.task_id, a.user_id, a.weekday, t.task_type,
+    SELECT a.id, a.task_id, a.user_id, a.weekday, a.weekdays, t.task_type,
            a.effective_from::text  AS effective_from,
            a.end_date::text        AS end_date,
            a.generated_through::text AS generated_through,
@@ -121,7 +127,7 @@ async function syncInstances(today = todayIST()) {
       const lookback = a.task_type === 'monthly' ? `${last.slice(0, 7)}-01` : mondayOf(last)
       const from = lookback > a.effective_from ? lookback : a.effective_from
       const to = a.end_date && a.end_date < today ? a.end_date : today
-      const list = occurrences(a.task_type, a.weekday, from, to)
+      const list = occurrences(a.task_type, a.weekday, from, to, a.weekdays)
       if (list.length) {
         await db.query(`
           INSERT INTO dm_instances (assignment_id, task_id, user_id, period_date, due_date, original_due_date)
@@ -181,11 +187,22 @@ router.get('/tasks', auth, adminOnly, wrap(async (req, res) => {
   res.json({ success: true, data: rows })
 }))
 
+// The fixed weekdays of a twice / thrice weekly task, sorted; null for other types.
+function readDays(type, days) {
+  const need = DAYS_PER_WEEK[type]
+  if (!need) return null
+  const list = Array.isArray(days) ? [...new Set(days.map(Number))].sort((a, b) => a - b) : []
+  if (list.length !== need || !list.every(d => Number.isInteger(d) && d >= 1 && d <= 6))
+    throw fail(400, `Select exactly ${need} days, Monday to Saturday`)
+  return list
+}
+
 function readTask(body) {
   const title = String(body.title || '').trim()
   if (!title) throw fail(400, 'Task name is required')
-  if (!TYPES.includes(body.task_type)) throw fail(400, 'Choose a task type')
-  return { title, type: body.task_type, details: body.details || null }
+  if (!TYPES.includes(body.task_type)) throw fail(400, 'Choose a frequency')
+  if (!CATEGORIES.includes(body.category)) throw fail(400, 'Choose a task type')
+  return { title, category: body.category, type: body.task_type, details: body.details || null, days: readDays(body.task_type, body.weekdays) }
 }
 
 // One new task per selected project, saved together or not at all.
@@ -194,12 +211,12 @@ router.post('/tasks', auth, adminOnly, wrap(async (req, res) => {
   if (!Array.isArray(req.body.project_ids) || !req.body.project_ids.length) throw fail(400, 'Select at least one project')
   const ids = [...new Set(req.body.project_ids.map(toId))]
   const { rows } = await db.query(`
-    INSERT INTO dm_tasks (project_id, title, details, task_type, created_by)
-    SELECT p.id, $2::varchar, $3::text, $4::varchar, $5::uuid FROM dm_projects p
+    INSERT INTO dm_tasks (project_id, title, details, task_type, created_by, weekdays, category)
+    SELECT p.id, $2::varchar, $3::text, $4::varchar, $5::uuid, $6::smallint[], $7::varchar FROM dm_projects p
     WHERE p.id = ANY($1::int[]) AND p.is_active
       AND (SELECT COUNT(*) FROM dm_projects WHERE id = ANY($1::int[]) AND is_active) = cardinality($1::int[])
     RETURNING *`,
-    [ids, t.title, t.details, t.type, req.user.id])
+    [ids, t.title, t.details, t.type, req.user.id, t.days, t.category])
   if (!rows.length) throw fail(400, 'A selected project is missing or inactive')
   res.status(201).json({ success: true, data: rows })
 }))
@@ -214,11 +231,11 @@ router.put('/tasks/:id', auth, adminOnly, wrap(async (req, res) => {
      FROM dm_tasks WHERE id=$1`, [id])
   if (!old) throw fail(404, 'Task not found')
   if (old.used && old.task_type !== t.type)
-    throw fail(400, 'Task type cannot change after allocation. Deactivate this task and add a new one.')
+    throw fail(400, 'Frequency cannot change after allocation. Deactivate this task and add a new one.')
   await syncInstances()
   const { rows } = await db.query(
-    `UPDATE dm_tasks SET project_id=$1, title=$2, details=$3, task_type=$4, is_active=$5 WHERE id=$6 RETURNING *`,
-    [projectId, t.title, t.details, t.type, active, id])
+    `UPDATE dm_tasks SET project_id=$1, title=$2, details=$3, task_type=$4, is_active=$5, weekdays=$7, category=$8 WHERE id=$6 RETURNING *`,
+    [projectId, t.title, t.details, t.type, active, id, t.days, t.category])
   if (!old.is_active && active) await db.query(
     `UPDATE dm_assignments SET effective_from = GREATEST(start_date, $2::date), generated_through = NULL WHERE task_id=$1`,
     [id, todayIST()])
@@ -229,9 +246,9 @@ router.put('/tasks/:id', auth, adminOnly, wrap(async (req, res) => {
 router.get('/assignments', auth, adminOnly, wrap(async (req, res) => {
   await syncInstances()
   const { rows } = await db.query(`
-    SELECT a.id, a.task_id, a.user_id, a.weekday, a.is_active,
+    SELECT a.id, a.task_id, a.user_id, a.weekday, a.weekdays, a.is_active,
            a.start_date::text AS start_date, a.end_date::text AS end_date,
-           t.title AS task_title, t.task_type, p.name AS project_name, u.name AS user_name,
+           t.title AS task_title, t.task_type, t.category, p.name AS project_name, u.name AS user_name,
            (t.is_active AND p.is_active AND u.is_active) AS live
     FROM dm_assignments a
     JOIN dm_tasks t    ON t.id = a.task_id
@@ -255,7 +272,7 @@ router.post('/assignments', auth, adminOnly, wrap(async (req, res) => {
   if (!Number.isInteger(weekday) || weekday < 1 || weekday > 6) throw fail(400, 'Weekly day must be Monday to Saturday')
 
   const { rows: tasks } = await db.query(`
-    SELECT t.id, t.title, t.task_type FROM dm_tasks t JOIN dm_projects p ON p.id = t.project_id
+    SELECT t.id, t.title, t.task_type, t.weekdays FROM dm_tasks t JOIN dm_projects p ON p.id = t.project_id
     WHERE t.id = ANY($1::int[]) AND t.is_active AND p.is_active`, [task_ids.map(toId)])
   if (!tasks.length) throw fail(400, 'No active tasks selected')
   const { rows: users } = await db.query(`SELECT id FROM users WHERE id = ANY($1::uuid[]) AND is_active`, [user_ids])
@@ -265,15 +282,19 @@ router.post('/assignments', auth, adminOnly, wrap(async (req, res) => {
   if (tasks.some(t => t.task_type === 'as_required') && (!isValidDate(dueDate) || dueDate < today))
     throw fail(400, 'Due date for "As required" tasks cannot be in the past')
 
+  // Days chosen on the allocation screen win over the task's own days.
+  // Checked for every task before anything is saved.
+  for (const task of tasks) task.days = readDays(task.task_type, req.body.task_days?.[task.id] || task.weekdays)
+
   let created = 0, skipped = 0
   for (const user of users) {
     const added = []
     for (const task of tasks) {
       let { rows: [a] } = await db.query(`
-        INSERT INTO dm_assignments (task_id, user_id, weekday, start_date, effective_from, assigned_by)
-        VALUES ($1,$2,$3,$4,$4,$5)
+        INSERT INTO dm_assignments (task_id, user_id, weekday, start_date, effective_from, assigned_by, weekdays)
+        VALUES ($1,$2,$3,$4,$4,$5,$6)
         ON CONFLICT (task_id, user_id) WHERE is_active DO NOTHING RETURNING id`,
-        [task.id, user.id, weekday, start, req.user.id])
+        [task.id, user.id, weekday, start, req.user.id, task.days])
       let isNew = !!a
       if (task.task_type === 'as_required') {
         // Same person can be given the same task again on another date.
@@ -293,16 +314,23 @@ router.post('/assignments', auth, adminOnly, wrap(async (req, res) => {
   res.status(201).json({ success: true, created, skipped })
 }))
 
-// Change the weekly day.
+// Change the weekly day(s). Applies from today onwards.
 router.put('/assignments/:id', auth, adminOnly, wrap(async (req, res) => {
   const id = toId(req.params.id)
-  const weekday = Number(req.body.weekday)
-  if (!Number.isInteger(weekday) || weekday < 1 || weekday > 6) throw fail(400, 'Weekly day must be Monday to Saturday')
+  const { rows: [a] } = await db.query(
+    `SELECT t.task_type FROM dm_assignments a JOIN dm_tasks t ON t.id = a.task_id WHERE a.id=$1 AND a.is_active`, [id])
+  if (!a) throw fail(404, 'Allocation not found')
+  let weekday = 1, weekdays = null
+  if (DAYS_PER_WEEK[a.task_type]) weekdays = readDays(a.task_type, req.body.weekdays)
+  else {
+    weekday = Number(req.body.weekday)
+    if (a.task_type !== 'weekly' || !Number.isInteger(weekday) || weekday < 1 || weekday > 6)
+      throw fail(400, 'Weekly day must be Monday to Saturday')
+  }
   await syncInstances()
-  const { rowCount } = await db.query(`
-    UPDATE dm_assignments SET weekday=$2, effective_from = GREATEST(start_date, $3::date), generated_through = NULL
-    WHERE id=$1 AND is_active`, [id, weekday, todayIST()])
-  if (!rowCount) throw fail(404, 'Allocation not found')
+  await db.query(`
+    UPDATE dm_assignments SET weekday=$2, weekdays=$4, effective_from = GREATEST(start_date, $3::date), generated_through = NULL
+    WHERE id=$1`, [id, weekday, todayIST(), weekdays])
   await syncInstances()
   res.json({ success: true })
 }))
@@ -326,7 +354,7 @@ const INSTANCE_SELECT = `
   SELECT i.id, i.task_id, i.user_id, i.status, i.comment, i.links,
          i.due_date::text AS due_date, i.original_due_date::text AS original_due_date,
          i.completed_at, (i.completed_at AT TIME ZONE 'Asia/Kolkata')::date::text AS completed_date,
-         t.title AS task_title, t.details AS task_details, t.task_type,
+         t.title AS task_title, t.details AS task_details, t.task_type, t.category,
          p.id AS project_id, p.name AS project_name, u.name AS user_name
   FROM dm_instances i
   JOIN dm_tasks t    ON t.id = i.task_id
@@ -339,7 +367,7 @@ async function repeatPending(today, userId) {
   const params = [today]
   if (userId) params.push(userId)
   const { rows } = await db.query(`
-    SELECT i.user_id, i.task_id, u.name AS user_name, t.title AS task_title, t.task_type, p.name AS project_name,
+    SELECT i.user_id, i.task_id, u.name AS user_name, t.title AS task_title, t.task_type, t.category, p.name AS project_name,
            p.id AS project_id, COUNT(*)::int AS missed,
            MIN(i.due_date)::text AS oldest, MAX(i.due_date)::text AS latest
     FROM dm_instances i
@@ -347,7 +375,7 @@ async function repeatPending(today, userId) {
     JOIN dm_projects p ON p.id = t.project_id
     JOIN users u       ON u.id = i.user_id
     WHERE i.status IN ${OPEN} AND i.due_date < $1 ${userId ? 'AND i.user_id = $2' : ''}
-    GROUP BY i.user_id, i.task_id, u.name, t.title, t.task_type, p.id, p.name
+    GROUP BY i.user_id, i.task_id, u.name, t.title, t.task_type, t.category, p.id, p.name
     HAVING COUNT(*) >= 2
     ORDER BY missed DESC, oldest
   `, params)
@@ -452,6 +480,9 @@ router.get('/report', auth, wrap(async (req, res) => {
     if (userId && !UUID_RE.test(userId)) throw fail(400, 'Invalid user')
   }
   const projectId = req.query.project_id ? toId(req.query.project_id) : null
+  const category = req.query.category || null
+  if (category && !CATEGORIES.includes(category)) throw fail(400, 'Invalid task type')
+  if (category) { params.push(category); where.push(`t.category = $${params.length}`) }
   if (userId) { params.push(userId); where.push(`i.user_id = $${params.length}`) }
   if (projectId) { params.push(projectId); where.push(`p.id = $${params.length}`) }
 
@@ -459,6 +490,7 @@ router.get('/report', auth, wrap(async (req, res) => {
     `${INSTANCE_SELECT} WHERE ${where.join(' AND ')} ORDER BY i.due_date, u.name, p.name, t.title`, params)
   let repeats = await repeatPending(today, userId)
   if (projectId) repeats = repeats.filter(r => r.project_id === projectId)
+  if (category) repeats = repeats.filter(r => r.category === category)
   res.json({ success: true, data: rows, repeats, today, from, to })
 }))
 

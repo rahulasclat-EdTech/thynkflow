@@ -34,7 +34,7 @@ function UpdateModal({ task, today, onClose, onSaved }) {
   }
 
   return (
-    <Modal title={task.task_title} subtitle={`${task.project_name} · ${TYPE_LABEL[task.task_type]} · due ${fmtDay(task.due_date)}`} onClose={onClose}>
+    <Modal title={task.task_title} subtitle={`${task.project_name} · ${task.category ? `${task.category} · ` : ''}${TYPE_LABEL[task.task_type]} · due ${fmtDay(task.due_date)}`} onClose={onClose}>
       {task.task_details && <p className="text-sm text-slate-600 bg-slate-50 rounded-lg p-3 mb-4 whitespace-pre-wrap">{task.task_details}</p>}
       <form onSubmit={save} className="space-y-4">
         <label className="block">
@@ -113,7 +113,7 @@ export default function MyTasks({ onLoaded }) {
                   <div className="flex-1 min-w-[220px]">
                     <p className="font-semibold text-slate-800">{t.task_title}</p>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {t.project_name} · {TYPE_LABEL[t.task_type]} · due {fmtDay(t.due_date)}
+                      {t.project_name} · {t.category && `${t.category} · `}{TYPE_LABEL[t.task_type]} · due {fmtDay(t.due_date)}
                       {t.due_date !== t.original_due_date && ` (moved from ${fmtDay(t.original_due_date)})`}
                     </p>
                     {t.comment && <p className="text-sm text-slate-600 mt-2 whitespace-pre-wrap">{t.comment}</p>}

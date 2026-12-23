@@ -1,4 +1,5 @@
 import React from 'react'
+import { WEEKDAYS } from '../../utils/dmReports'
 
 export const Badge = ({ cls, children }) => (
   <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${cls}`}>{children}</span>
@@ -52,6 +53,28 @@ export function CheckList({ title, items, selected, onChange }) {
           </label>
         ))}
         {!items.length && <p className="text-xs text-slate-400">Nothing to select.</p>}
+      </div>
+    </div>
+  )
+}
+
+// Pick exactly `count` weekdays. Once full, untick one to choose another.
+export function DayPicker({ label, count, value = [], onChange }) {
+  return (
+    <div>
+      <span className="dm-label">{label} — pick {count} ({value.length}/{count})</span>
+      <div className="flex gap-1 flex-wrap">
+        {WEEKDAYS.map((name, i) => {
+          const day = i + 1
+          const on = value.includes(day)
+          return (
+            <button key={name} type="button" aria-pressed={on} title={name} disabled={!on && value.length >= count}
+              onClick={() => onChange(on ? value.filter(d => d !== day) : [...value, day].sort((a, b) => a - b))}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border disabled:opacity-40 ${on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>
+              {name.slice(0, 3)}
+            </button>
+          )
+        })}
       </div>
     </div>
   )
