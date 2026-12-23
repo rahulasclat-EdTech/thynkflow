@@ -3,7 +3,7 @@ import toast from 'react-hot-toast'
 import * as XLSX from 'xlsx'
 import api from '../../utils/api'
 import { useAuth } from '../../context/AuthContext'
-import { GROUPS, TYPE_LABEL, TASK_TYPES, STATE_META, state, summarise, repeatKey, fmt, fmtDay, addDays, mondayOf } from '../../utils/dmReports'
+import { GROUPS, TYPE_LABEL, TASK_TYPES, STATE_META, state, doneQty, summarise, repeatKey, fmt, fmtDay, addDays, mondayOf } from '../../utils/dmReports'
 import { Badge, Links, Spinner } from './ui'
 
 const todayIST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
@@ -18,7 +18,7 @@ function DetailTable({ rows, today, missed, onCancel }) {
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead><tr className="text-left text-xs uppercase text-slate-500 bg-slate-50">
-          {['Due date', 'User', 'Project / Task', 'Task Type', 'Frequency', 'Status', 'Completed on', 'Comment & links'].map(h => <th key={h} className="px-3 py-2">{h}</th>)}
+          {['Due date', 'User', 'Project / Task', 'Task Type', 'Frequency', 'Qty done', 'Status', 'Completed on', 'Comment & links'].map(h => <th key={h} className="px-3 py-2">{h}</th>)}
           {onCancel && <th />}
         </tr></thead>
         <tbody>
@@ -32,6 +32,7 @@ function DetailTable({ rows, today, missed, onCancel }) {
                 <td className="px-3 py-2"><span className="text-slate-500">{r.project_name}</span><br />{r.task_title}</td>
                 <td className="px-3 py-2">{r.category || '—'}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{TYPE_LABEL[r.task_type]}</td>
+                <td className="px-3 py-2 whitespace-nowrap">{doneQty(r)} / {r.qty}</td>
                 <td className="px-3 py-2 space-y-1">
                   <Badge cls={STATE_META[st].cls}>{STATE_META[st].label}</Badge>
                   {r.status === 'in_progress' && <><br /><Badge cls="bg-indigo-100 text-indigo-700">In progress</Badge></>}
@@ -43,7 +44,7 @@ function DetailTable({ rows, today, missed, onCancel }) {
               </tr>
             )
           })}
-          {!rows.length && <tr><td colSpan={9} className="px-3 py-8 text-center text-slate-500">Nothing to show for this period.</td></tr>}
+          {!rows.length && <tr><td colSpan={10} className="px-3 py-8 text-center text-slate-500">Nothing to show for this period.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -100,7 +101,7 @@ export default function Reports() {
   }
 
   const detailSheet = items => items.map(r => ({
-    'Due date': r.due_date, User: r.user_name, Project: r.project_name, Task: r.task_title, 'Task Type': r.category || '', Frequency: TYPE_LABEL[r.task_type],
+    'Due date': r.due_date, User: r.user_name, Project: r.project_name, Task: r.task_title, 'Task Type': r.category || '', Frequency: TYPE_LABEL[r.task_type], 'Qty target': r.qty, 'Qty done': doneQty(r),
     Status: STATE_META[state(r, today)].label, 'Completed on': r.completed_date || '', Comment: r.comment || '',
     Links: (r.links || []).join('\n'), 'Times missed (repeat)': r.status !== 'completed' ? missed.get(repeatKey(r)) || '' : '',
   }))
@@ -113,7 +114,7 @@ export default function Reports() {
     const add = (name, sheet) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(safe(sheet)), name)
     const repeatSheet = repeats.map(r => ({ User: r.user_name, Project: r.project_name, Task: r.task_title, 'Task Type': r.category || '', Frequency: TYPE_LABEL[r.task_type], 'Times missed': r.missed, 'First missed': r.oldest, 'Last missed': r.latest }))
     if (isGroup) {
-      add(GROUPS[view].label, summary.map(s => ({ [GROUPS[view].head]: s.name, Total: s.total, Completed: s.completed, 'Done late': s.late, Pending: s.pending, Overdue: s.overdue, Upcoming: s.upcoming, 'Completion %': s.pct ?? '' })))
+      add(GROUPS[view].label, summary.map(s => ({ [GROUPS[view].head]: s.name, Total: s.total, Completed: s.completed, 'Done late': s.late, Pending: s.pending, Overdue: s.overdue, Upcoming: s.upcoming, 'Qty target': s.qty, 'Qty done': s.done, 'Completion %': s.pct ?? '' })))
       add('Detail', detailSheet(rows))
     } else if (view === 'repeat') add('Repeat pending', repeatSheet)
     else add(view === 'completed' ? 'Completed' : 'Pending', detailSheet(list))
@@ -168,7 +169,7 @@ export default function Reports() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs uppercase text-slate-500 bg-slate-50">
-                {[GROUPS[view].head, 'Total', 'Completed', 'Done late', 'Pending', 'Overdue', 'Upcoming', 'Completion'].map(h => <th key={h} className="px-3 py-2">{h}</th>)}
+                {[GROUPS[view].head, 'Total', 'Completed', 'Done late', 'Pending', 'Overdue', 'Upcoming', 'Qty done', 'Completion'].map(h => <th key={h} className="px-3 py-2">{h}</th>)}
               </tr></thead>
               <tbody>
                 {summary.map(s => (
@@ -184,6 +185,7 @@ export default function Reports() {
                       <td className="px-3 py-2">{s.pending}</td>
                       <td className={`px-3 py-2 ${s.overdue ? 'text-red-600 font-bold' : ''}`}>{s.overdue}</td>
                       <td className="px-3 py-2 text-slate-500">{s.upcoming}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{s.done} / {s.qty}</td>
                       <td className="px-3 py-2 w-40">
                         {s.pct === null ? '—' : (
                           <div className="flex items-center gap-2">
@@ -194,7 +196,7 @@ export default function Reports() {
                       </td>
                     </tr>
                     {expanded === s.key && (
-                      <tr><td colSpan={8} className="p-3 bg-slate-50/60">
+                      <tr><td colSpan={9} className="p-3 bg-slate-50/60">
                         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
                           <DetailTable rows={s.rows} today={today} missed={missed} onCancel={isAdmin ? cancel : null} />
                         </div>
@@ -202,7 +204,7 @@ export default function Reports() {
                     )}
                   </React.Fragment>
                 ))}
-                {!summary.length && <tr><td colSpan={8} className="px-3 py-8 text-center text-slate-500">Nothing to show for this period.</td></tr>}
+                {!summary.length && <tr><td colSpan={9} className="px-3 py-8 text-center text-slate-500">Nothing to show for this period.</td></tr>}
               </tbody>
             </table>
           </div>

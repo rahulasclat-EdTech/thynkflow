@@ -63,6 +63,13 @@ function EditModal({ kind, item, projects, onClose, onSaved }) {
             </select>
           </label>
         )}
+        {isTask && (
+          <label className="block">
+            <span className="dm-label">Qty *</span>
+            <input type="number" className="input" required min={1} max={1000} step={1} value={form.qty ?? 1} onChange={set('qty')} />
+            <span className="text-xs text-slate-500">How many to deliver each time the task is due.</span>
+          </label>
+        )}
         {need && <DayPicker label="Days every week" count={need} value={form.weekdays || []}
           onChange={weekdays => setForm(f => ({ ...f, weekdays }))} />}
         {need && item.id && <p className="text-xs text-slate-500">New days apply to new allocations. Change existing users on the Allocation tab.</p>}
@@ -136,7 +143,7 @@ export default function Setup() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs uppercase text-slate-500 bg-slate-50">
-              <th className="px-4 py-2">Task</th><th className="px-4 py-2">Project</th><th className="px-4 py-2">Task Type</th><th className="px-4 py-2">Frequency</th><th className="px-4 py-2">Users</th><th />
+              <th className="px-4 py-2">Task</th><th className="px-4 py-2">Project</th><th className="px-4 py-2">Task Type</th><th className="px-4 py-2">Frequency</th><th className="px-4 py-2">Qty</th><th className="px-4 py-2">Users</th><th />
             </tr></thead>
             <tbody>
               {shown.map(t => (
@@ -145,11 +152,12 @@ export default function Setup() {
                   <td className="px-4 py-2 text-slate-600">{t.project_name}</td>
                   <td className="px-4 py-2 text-slate-600">{t.category || <span className="text-amber-600">Not set</span>}</td>
                   <td className="px-4 py-2"><Badge cls="bg-indigo-50 text-indigo-700">{TYPE_LABEL[t.task_type]}</Badge>{DAYS_PER_WEEK[t.task_type] && <div className="text-xs text-slate-500 mt-0.5">{dayNames(t.weekdays)}</div>}</td>
+                  <td className="px-4 py-2 text-slate-600">{t.qty}</td>
                   <td className="px-4 py-2 text-slate-600">{t.assignee_count}</td>
                   <td className="px-4 py-2 text-right"><button className="text-indigo-600 hover:underline" onClick={() => setEdit({ kind: 'tasks', item: t })}>Edit</button></td>
                 </tr>
               ))}
-              {!shown.length && <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-500">No tasks yet.</td></tr>}
+              {!shown.length && <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-500">No tasks yet.</td></tr>}
             </tbody>
           </table>
         </div>

@@ -69,7 +69,7 @@ export default function Allocation() {
         <h3 className="font-bold text-slate-700">Allocate tasks to users</h3>
         <div className="grid md:grid-cols-2 gap-4">
           <CheckList title="Tasks" selected={taskIds} onChange={setTaskIds}
-            items={tasks.map(t => ({ id: t.id, label: `${t.project_name} · ${t.title} (${[t.category, TYPE_LABEL[t.task_type]].filter(Boolean).join(', ')})` }))} />
+            items={tasks.map(t => ({ id: t.id, label: `${t.project_name} · ${t.title} (${[t.category, TYPE_LABEL[t.task_type], `Qty ${t.qty}`].filter(Boolean).join(', ')})` }))} />
           <CheckList title="Users" selected={userIds} onChange={setUserIds} items={users.map(u => ({ id: u.id, label: u.name }))} />
         </div>
         {multi.map(t => (
@@ -104,7 +104,7 @@ export default function Allocation() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs uppercase text-slate-500 bg-slate-50">
-              <th className="px-4 py-2">User</th><th className="px-4 py-2">Project / Task</th><th className="px-4 py-2">Task Type</th><th className="px-4 py-2">Frequency</th>
+              <th className="px-4 py-2">User</th><th className="px-4 py-2">Project / Task</th><th className="px-4 py-2">Task Type</th><th className="px-4 py-2">Frequency</th><th className="px-4 py-2">Qty</th>
               <th className="px-4 py-2">Weekly day(s)</th><th className="px-4 py-2">From</th><th />
             </tr></thead>
             <tbody>
@@ -114,6 +114,7 @@ export default function Allocation() {
                   <td className="px-4 py-2">{r.project_name} · {r.task_title} {!r.live && <Badge cls="bg-slate-200 text-slate-600">Paused</Badge>}</td>
                   <td className="px-4 py-2">{r.category || '—'}</td>
                   <td className="px-4 py-2">{TYPE_LABEL[r.task_type]}</td>
+                  <td className="px-4 py-2">{r.qty}</td>
                   <td className="px-4 py-2">
                     {r.task_type === 'weekly' ? (
                       <select className="input !w-auto !py-1" value={r.weekday} onChange={e => changeDays(r, { weekday: Number(e.target.value) })}>
@@ -136,7 +137,7 @@ export default function Allocation() {
                   <td className="px-4 py-2 text-right"><button className="text-red-600 hover:underline" onClick={() => stop(r)}>Stop</button></td>
                 </tr>
               ))}
-              {!shown.length && <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-500">Nothing allocated yet.</td></tr>}
+              {!shown.length && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-500">Nothing allocated yet.</td></tr>}
             </tbody>
           </table>
         </div>

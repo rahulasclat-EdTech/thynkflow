@@ -1,21 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
-import { TYPE_LABEL, STATE_META, state, repeatKey, fmtDay, mondayOf, addDays } from '../../utils/dmReports'
+import { TYPE_LABEL, STATE_META, state, doneQty, repeatKey, fmtDay, mondayOf, addDays } from '../../utils/dmReports'
 import { Badge, Modal, Links, Spinner } from './ui'
 
 function UpdateModal({ task, today, onClose, onSaved }) {
   const [status, setStatus] = useState(task.status === 'pending' ? 'completed' : task.status)
   const [comment, setComment] = useState(task.comment || '')
   const [links, setLinks] = useState((task.links || []).join('\n'))
+  const [qtyDone, setQtyDone] = useState(task.done_qty ?? task.qty)
   const [saving, setSaving] = useState(false)
 
   const save = async e => {
     e.preventDefault()
     if (status === 'completed' && !comment.trim()) return toast.error('Add a comment to mark the task completed')
+    if (status === 'completed' && qtyDone !== '' && Number(qtyDone) < task.qty)
+      return toast.error(`Target is ${task.qty}. Save as "In progress" until all are done.`)
     setSaving(true)
     try {
-      await api.patch(`/digital-marketing/instances/${task.id}`, { status, comment, links: links.split(/\s+/).filter(Boolean) })
+      await api.patch(`/digital-marketing/instances/${task.id}`, { status, comment, done_qty: qtyDone, links: links.split(/\s+/).filter(Boolean) })
       toast.success('Task updated')
       onSaved()
     } catch (err) { toast.error(err.message || 'Could not save') }
@@ -44,6 +47,10 @@ function UpdateModal({ task, today, onClose, onSaved }) {
             <option value="in_progress">In progress</option>
             <option value="completed">Completed</option>
           </select>
+        </label>
+        <label className="block">
+          <span className="dm-label">Qty done (target {task.qty})</span>
+          <input type="number" className="input" min={0} step={1} value={qtyDone} onChange={e => setQtyDone(e.target.value)} />
         </label>
         <label className="block">
           <span className="dm-label">Comment {status === 'completed' && '*'}</span>
@@ -113,7 +120,7 @@ export default function MyTasks({ onLoaded }) {
                   <div className="flex-1 min-w-[220px]">
                     <p className="font-semibold text-slate-800">{t.task_title}</p>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {t.project_name} · {t.category && `${t.category} · `}{TYPE_LABEL[t.task_type]} · due {fmtDay(t.due_date)}
+                      {t.project_name} · {t.category && `${t.category} · `}{TYPE_LABEL[t.task_type]} · Qty {doneQty(t)}/{t.qty} · due {fmtDay(t.due_date)}
                       {t.due_date !== t.original_due_date && ` (moved from ${fmtDay(t.original_due_date)})`}
                     </p>
                     {t.comment && <p className="text-sm text-slate-600 mt-2 whitespace-pre-wrap">{t.comment}</p>}

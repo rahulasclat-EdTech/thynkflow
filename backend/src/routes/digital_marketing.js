@@ -76,6 +76,9 @@ async function ensureTables() {
     ALTER TABLE dm_tasks       ADD COLUMN IF NOT EXISTS weekdays SMALLINT[];
     ALTER TABLE dm_assignments ADD COLUMN IF NOT EXISTS weekdays SMALLINT[];
     ALTER TABLE dm_tasks       ADD COLUMN IF NOT EXISTS category VARCHAR(40);
+    ALTER TABLE dm_tasks       ADD COLUMN IF NOT EXISTS qty INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE dm_instances   ADD COLUMN IF NOT EXISTS qty INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE dm_instances   ADD COLUMN IF NOT EXISTS done_qty INTEGER;
     CREATE INDEX IF NOT EXISTS idx_dm_instances_user_due ON dm_instances(user_id, due_date);
     CREATE INDEX IF NOT EXISTS idx_dm_instances_due ON dm_instances(due_date);
   `)
@@ -130,8 +133,8 @@ async function syncInstances(today = todayIST()) {
       const list = occurrences(a.task_type, a.weekday, from, to, a.weekdays)
       if (list.length) {
         await db.query(`
-          INSERT INTO dm_instances (assignment_id, task_id, user_id, period_date, due_date, original_due_date)
-          SELECT $1::int, $2::int, $3::uuid, p, d, d FROM unnest($4::date[], $5::date[]) AS x(p, d)
+          INSERT INTO dm_instances (assignment_id, task_id, user_id, period_date, due_date, original_due_date, qty)
+          SELECT $1::int, $2::int, $3::uuid, p, d, d, (SELECT qty FROM dm_tasks WHERE id = $2::int) FROM unnest($4::date[], $5::date[]) AS x(p, d)
           ON CONFLICT (assignment_id, period_date) DO NOTHING
         `, [a.id, a.task_id, a.user_id, list.map(o => o.period), list.map(o => o.due)])
       }
@@ -202,7 +205,9 @@ function readTask(body) {
   if (!title) throw fail(400, 'Task name is required')
   if (!TYPES.includes(body.task_type)) throw fail(400, 'Choose a frequency')
   if (!CATEGORIES.includes(body.category)) throw fail(400, 'Choose a task type')
-  return { title, category: body.category, type: body.task_type, details: body.details || null, days: readDays(body.task_type, body.weekdays) }
+  const qty = Number(body.qty ?? 1)
+  if (!Number.isInteger(qty) || qty < 1 || qty > 1000) throw fail(400, 'Qty must be a whole number from 1 to 1000')
+  return { title, qty, category: body.category, type: body.task_type, details: body.details || null, days: readDays(body.task_type, body.weekdays) }
 }
 
 // One new task per selected project, saved together or not at all.
@@ -211,12 +216,12 @@ router.post('/tasks', auth, adminOnly, wrap(async (req, res) => {
   if (!Array.isArray(req.body.project_ids) || !req.body.project_ids.length) throw fail(400, 'Select at least one project')
   const ids = [...new Set(req.body.project_ids.map(toId))]
   const { rows } = await db.query(`
-    INSERT INTO dm_tasks (project_id, title, details, task_type, created_by, weekdays, category)
-    SELECT p.id, $2::varchar, $3::text, $4::varchar, $5::uuid, $6::smallint[], $7::varchar FROM dm_projects p
+    INSERT INTO dm_tasks (project_id, title, details, task_type, created_by, weekdays, category, qty)
+    SELECT p.id, $2::varchar, $3::text, $4::varchar, $5::uuid, $6::smallint[], $7::varchar, $8::int FROM dm_projects p
     WHERE p.id = ANY($1::int[]) AND p.is_active
       AND (SELECT COUNT(*) FROM dm_projects WHERE id = ANY($1::int[]) AND is_active) = cardinality($1::int[])
     RETURNING *`,
-    [ids, t.title, t.details, t.type, req.user.id, t.days, t.category])
+    [ids, t.title, t.details, t.type, req.user.id, t.days, t.category, t.qty])
   if (!rows.length) throw fail(400, 'A selected project is missing or inactive')
   res.status(201).json({ success: true, data: rows })
 }))
@@ -234,8 +239,12 @@ router.put('/tasks/:id', auth, adminOnly, wrap(async (req, res) => {
     throw fail(400, 'Frequency cannot change after allocation. Deactivate this task and add a new one.')
   await syncInstances()
   const { rows } = await db.query(
-    `UPDATE dm_tasks SET project_id=$1, title=$2, details=$3, task_type=$4, is_active=$5, weekdays=$7, category=$8 WHERE id=$6 RETURNING *`,
-    [projectId, t.title, t.details, t.type, active, id, t.days, t.category])
+    `UPDATE dm_tasks SET project_id=$1, title=$2, details=$3, task_type=$4, is_active=$5, weekdays=$7, category=$8, qty=$9 WHERE id=$6 RETURNING *`,
+    [projectId, t.title, t.details, t.type, active, id, t.days, t.category, t.qty])
+  // A new target also applies to untouched entries from today onwards.
+  await db.query(
+    `UPDATE dm_instances SET qty=$2 WHERE task_id=$1 AND status='pending' AND done_qty IS NULL AND due_date >= $3`,
+    [id, t.qty, todayIST()])
   if (!old.is_active && active) await db.query(
     `UPDATE dm_assignments SET effective_from = GREATEST(start_date, $2::date), generated_through = NULL WHERE task_id=$1`,
     [id, todayIST()])
@@ -246,7 +255,7 @@ router.put('/tasks/:id', auth, adminOnly, wrap(async (req, res) => {
 router.get('/assignments', auth, adminOnly, wrap(async (req, res) => {
   await syncInstances()
   const { rows } = await db.query(`
-    SELECT a.id, a.task_id, a.user_id, a.weekday, a.weekdays, a.is_active,
+    SELECT a.id, a.task_id, a.user_id, a.weekday, a.weekdays, a.is_active, t.qty,
            a.start_date::text AS start_date, a.end_date::text AS end_date,
            t.title AS task_title, t.task_type, t.category, p.name AS project_name, u.name AS user_name,
            (t.is_active AND p.is_active AND u.is_active) AS live
@@ -301,8 +310,8 @@ router.post('/assignments', auth, adminOnly, wrap(async (req, res) => {
         if (!a) ({ rows: [a] } = await db.query(
           `SELECT id FROM dm_assignments WHERE task_id=$1 AND user_id=$2 AND is_active`, [task.id, user.id]))
         const { rowCount } = await db.query(`
-          INSERT INTO dm_instances (assignment_id, task_id, user_id, period_date, due_date, original_due_date)
-          VALUES ($1,$2,$3,$4,$4,$4) ON CONFLICT (assignment_id, period_date) DO NOTHING`,
+          INSERT INTO dm_instances (assignment_id, task_id, user_id, period_date, due_date, original_due_date, qty)
+          VALUES ($1,$2,$3,$4,$4,$4,(SELECT qty FROM dm_tasks WHERE id = $2)) ON CONFLICT (assignment_id, period_date) DO NOTHING`,
           [a.id, task.id, user.id, dueDate])
         isNew = rowCount > 0
       }
@@ -351,7 +360,7 @@ router.delete('/assignments/:id', auth, adminOnly, wrap(async (req, res) => {
 
 // ── Task entries ──────────────────────────────────────────────
 const INSTANCE_SELECT = `
-  SELECT i.id, i.task_id, i.user_id, i.status, i.comment, i.links,
+  SELECT i.id, i.task_id, i.user_id, i.qty, i.done_qty, i.status, i.comment, i.links,
          i.due_date::text AS due_date, i.original_due_date::text AS original_due_date,
          i.completed_at, (i.completed_at AT TIME ZONE 'Asia/Kolkata')::date::text AS completed_date,
          t.title AS task_title, t.details AS task_details, t.task_type, t.category,
@@ -432,10 +441,17 @@ router.patch('/instances/:id', auth, wrap(async (req, res) => {
     const { rows: [t] } = await db.query(`SELECT task_type FROM dm_tasks WHERE id=$1`, [row.task_id])
     if (t.task_type !== 'as_required' && t.task_type !== 'weekly') throw fail(400, 'This task is not due yet')
   }
+  // Qty done: left blank means "all of it" when completing.
+  const given = req.body.done_qty
+  const doneQty = given === undefined || given === null || given === ''
+    ? (status === 'completed' ? row.qty : null) : Number(given)
+  if (doneQty !== null && (!Number.isInteger(doneQty) || doneQty < 0 || doneQty > 100000)) throw fail(400, 'Qty done must be a whole number')
+  if (status === 'completed' && doneQty < row.qty)
+    throw fail(400, `Target is ${row.qty}. Save as "In progress" until all are done.`)
   await db.query(`
-    UPDATE dm_instances SET status=$2::varchar, comment=$3, links=$4::jsonb, updated_at=NOW(),
+    UPDATE dm_instances SET status=$2::varchar, comment=$3, links=$4::jsonb, updated_at=NOW(), done_qty=$5,
       completed_at = CASE WHEN $2::varchar = 'completed' THEN COALESCE(completed_at, NOW()) END
-    WHERE id=$1`, [row.id, status, comment || null, JSON.stringify(cleanLinks(req.body.links))])
+    WHERE id=$1`, [row.id, status, comment || null, JSON.stringify(cleanLinks(req.body.links)), doneQty])
   res.json({ success: true })
 }))
 

@@ -14,6 +14,9 @@ export const fmt = (s, opts = { day: '2-digit', month: 'short', year: 'numeric' 
   s ? parse(s).toLocaleDateString('en-IN', { ...opts, timeZone: 'UTC' }) : '—'
 export const fmtDay = s => fmt(s, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })
 
+// Entries completed before qty existed count as fully done.
+export const doneQty = r => r.done_qty ?? (r.status === 'completed' ? r.qty : 0)
+
 // completed | late | overdue | due | upcoming
 export function state(row, today) {
   if (row.status === 'completed') return row.completed_date > row.due_date ? 'late' : 'completed'
@@ -50,10 +53,12 @@ export function summarise(rows, groupKey, today) {
   const map = new Map()
   for (const r of rows) {
     const k = g.key(r)
-    if (!map.has(k)) map.set(k, { key: k, name: g.name(r), total: 0, completed: 0, late: 0, pending: 0, overdue: 0, upcoming: 0, rows: [] })
+    if (!map.has(k)) map.set(k, { key: k, name: g.name(r), total: 0, completed: 0, late: 0, pending: 0, overdue: 0, upcoming: 0, qty: 0, done: 0, rows: [] })
     const s = map.get(k)
     const st = state(r, today)
     s.total++
+    s.qty += r.qty
+    s.done += doneQty(r)
     s.rows.push(r)
     if (st === 'completed' || st === 'late') s.completed++
     if (st === 'late') s.late++
