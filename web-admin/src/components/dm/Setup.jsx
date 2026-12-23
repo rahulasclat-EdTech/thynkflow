@@ -2,19 +2,21 @@ import React, { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { TYPE_LABEL } from '../../utils/dmReports'
-import { Badge, Modal, Spinner } from './ui'
+import { Badge, CheckList, Modal, Spinner } from './ui'
 
 function EditModal({ kind, item, projects, onClose, onSaved }) {
   const isTask = kind === 'tasks'
   const [form, setForm] = useState(item)
+  const isNewTask = isTask && !item.id
   const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }))
 
   const save = async e => {
     e.preventDefault()
+    if (isNewTask && !form.project_ids.length) return toast.error('Select at least one project')
     try {
       if (item.id) await api.put(`/digital-marketing/${kind}/${item.id}`, form)
       else await api.post(`/digital-marketing/${kind}`, form)
-      toast.success('Saved')
+      toast.success(isNewTask && form.project_ids.length > 1 ? `Task created in ${form.project_ids.length} projects` : 'Saved')
       onSaved()
     } catch (err) { toast.error(err.message || 'Could not save') }
   }
@@ -22,7 +24,12 @@ function EditModal({ kind, item, projects, onClose, onSaved }) {
   return (
     <Modal title={`${item.id ? 'Edit' : 'New'} ${isTask ? 'task' : 'project'}`} onClose={onClose}>
       <form onSubmit={save} className="space-y-4">
-        {isTask && (
+        {isNewTask && (
+          <CheckList title="Projects *" selected={form.project_ids}
+            items={projects.filter(p => p.is_active).map(p => ({ id: p.id, label: p.name }))}
+            onChange={ids => setForm(f => ({ ...f, project_ids: ids }))} />
+        )}
+        {isTask && item.id && (
           <label className="block">
             <span className="dm-label">Project *</span>
             <select className="input" required value={form.project_id || ''} onChange={set('project_id')}>
@@ -108,7 +115,7 @@ export default function Setup() {
               {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
             <button className="btn-primary" disabled={!projects.some(p => p.is_active)}
-              onClick={() => setEdit({ kind: 'tasks', item: { project_id: filter ? Number(filter) : '' } })}>+ Task</button>
+              onClick={() => setEdit({ kind: 'tasks', item: { project_ids: projects.some(p => p.is_active && String(p.id) === filter) ? [Number(filter)] : [] } })}>+ Task</button>
           </div>
         </div>
         <div className="overflow-x-auto">

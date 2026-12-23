@@ -5,7 +5,7 @@
 2. Deploy web-admin. No new environment variables.
 
 ## Use
-1. **Digital Marketing → Projects & Task List** (admin): add projects, then tasks with a type.
+1. **Digital Marketing → Projects & Task List** (admin): add projects, then tasks with a type. Tick several projects to create the same task in each; after that, each copy is edited and allocated separately.
 2. **Allocation** (admin): tick tasks and users, choose the start date, press Allocate.
 3. Users see their entries under **Activities → Digital Marketing** (or Digital Marketing → My Tasks).
 4. **Reports**: user / task / project / day / week / month, completion, pending and repeat pending; Excel export.

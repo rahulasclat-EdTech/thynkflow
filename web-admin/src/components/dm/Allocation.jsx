@@ -2,31 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { TYPE_LABEL, WEEKDAYS, fmt } from '../../utils/dmReports'
-import { Badge, Spinner } from './ui'
+import { Badge, CheckList, Spinner } from './ui'
 
 const todayIST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
-
-function CheckList({ title, items, selected, onChange }) {
-  const all = items.length > 0 && items.every(i => selected.includes(i.id))
-  return (
-    <div>
-      <div className="flex justify-between">
-        <span className="dm-label">{title} ({selected.length})</span>
-        <button type="button" className="text-xs text-indigo-600" onClick={() => onChange(all ? [] : items.map(i => i.id))}>{all ? 'Clear' : 'Select all'}</button>
-      </div>
-      <div className="border border-slate-200 rounded-lg h-52 overflow-y-auto p-2 space-y-1">
-        {items.map(i => (
-          <label key={i.id} className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
-            <input type="checkbox" className="mt-1" checked={selected.includes(i.id)}
-              onChange={e => onChange(e.target.checked ? [...selected, i.id] : selected.filter(x => x !== i.id))} />
-            <span>{i.label}</span>
-          </label>
-        ))}
-        {!items.length && <p className="text-xs text-slate-400">Nothing to select.</p>}
-      </div>
-    </div>
-  )
-}
 
 export default function Allocation() {
   const [rows, setRows] = useState(null)
