@@ -65,3 +65,12 @@ body {
   transition: background 0.15s;
 }
 .btn-secondary:hover { background: #f8fafc; }
+
+.dm-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  margin-bottom: 0.25rem;
+}

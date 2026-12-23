@@ -1,0 +1,138 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import api from '../../utils/api'
+import { TYPE_LABEL } from '../../utils/dmReports'
+import { Badge, Modal, Spinner } from './ui'
+
+function EditModal({ kind, item, projects, onClose, onSaved }) {
+  const isTask = kind === 'tasks'
+  const [form, setForm] = useState(item)
+  const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }))
+
+  const save = async e => {
+    e.preventDefault()
+    try {
+      if (item.id) await api.put(`/digital-marketing/${kind}/${item.id}`, form)
+      else await api.post(`/digital-marketing/${kind}`, form)
+      toast.success('Saved')
+      onSaved()
+    } catch (err) { toast.error(err.message || 'Could not save') }
+  }
+
+  return (
+    <Modal title={`${item.id ? 'Edit' : 'New'} ${isTask ? 'task' : 'project'}`} onClose={onClose}>
+      <form onSubmit={save} className="space-y-4">
+        {isTask && (
+          <label className="block">
+            <span className="dm-label">Project *</span>
+            <select className="input" required value={form.project_id || ''} onChange={set('project_id')}>
+              <option value="">Select project…</option>
+              {projects.filter(p => p.is_active || p.id === form.project_id).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="block">
+          <span className="dm-label">{isTask ? 'Task name' : 'Project name'} *</span>
+          <input className="input" required maxLength={isTask ? 300 : 200} value={form[isTask ? 'title' : 'name'] || ''} onChange={set(isTask ? 'title' : 'name')} />
+        </label>
+        {isTask && (
+          <label className="block">
+            <span className="dm-label">Task type *</span>
+            <select className="input" required value={form.task_type || ''} onChange={set('task_type')}>
+              <option value="">Select type…</option>
+              {Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="block">
+          <span className="dm-label">{isTask ? 'Instructions' : 'Description'}</span>
+          <textarea className="input" rows={3} value={form[isTask ? 'details' : 'description'] || ''} onChange={set(isTask ? 'details' : 'description')} />
+        </label>
+        {item.id && (
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={form.is_active} onChange={e => setForm(f => ({ ...f, is_active: e.target.checked }))} />
+            Active (untick to stop creating new tasks; history is kept)
+          </label>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-primary">Save</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+export default function Setup() {
+  const [projects, setProjects] = useState(null)
+  const [tasks, setTasks] = useState([])
+  const [edit, setEdit] = useState(null)
+  const [filter, setFilter] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const [p, t] = await Promise.all([api.get('/digital-marketing/projects'), api.get('/digital-marketing/tasks')])
+      setProjects(p.data); setTasks(t.data)
+    } catch (err) { toast.error(err.message || 'Could not load'); setProjects([]) }
+  }, [])
+  useEffect(() => { load() }, [load])
+  if (!projects) return <Spinner />
+
+  const shown = tasks.filter(t => !filter || String(t.project_id) === filter)
+
+  return (
+    <div className="grid lg:grid-cols-3 gap-5 items-start">
+      <div className="card overflow-hidden">
+        <div className="p-4 flex items-center justify-between border-b border-slate-100">
+          <h3 className="font-bold text-slate-700">Projects</h3>
+          <button className="btn-primary" onClick={() => setEdit({ kind: 'projects', item: {} })}>+ Project</button>
+        </div>
+        {!projects.length && <p className="p-6 text-sm text-slate-500">Add your first project.</p>}
+        {projects.map(p => (
+          <div key={p.id} className="px-4 py-3 flex items-center gap-3 border-b border-slate-50">
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-slate-800 text-sm">{p.name} {!p.is_active && <Badge cls="bg-slate-200 text-slate-600">Inactive</Badge>}</p>
+              <p className="text-xs text-slate-400">{p.task_count} task(s)</p>
+            </div>
+            <button className="text-sm text-indigo-600 hover:underline" onClick={() => setEdit({ kind: 'projects', item: p })}>Edit</button>
+          </div>
+        ))}
+      </div>
+
+      <div className="card overflow-hidden lg:col-span-2">
+        <div className="p-4 flex items-center justify-between gap-3 flex-wrap border-b border-slate-100">
+          <h3 className="font-bold text-slate-700">Task list</h3>
+          <div className="flex gap-2">
+            <select className="input !w-auto" value={filter} onChange={e => setFilter(e.target.value)}>
+              <option value="">All projects</option>
+              {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <button className="btn-primary" disabled={!projects.some(p => p.is_active)}
+              onClick={() => setEdit({ kind: 'tasks', item: { project_id: filter ? Number(filter) : '' } })}>+ Task</button>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs uppercase text-slate-500 bg-slate-50">
+              <th className="px-4 py-2">Task</th><th className="px-4 py-2">Project</th><th className="px-4 py-2">Type</th><th className="px-4 py-2">Users</th><th />
+            </tr></thead>
+            <tbody>
+              {shown.map(t => (
+                <tr key={t.id} className="border-t border-slate-100">
+                  <td className="px-4 py-2 font-medium text-slate-800">{t.title} {!t.is_active && <Badge cls="bg-slate-200 text-slate-600">Inactive</Badge>}</td>
+                  <td className="px-4 py-2 text-slate-600">{t.project_name}</td>
+                  <td className="px-4 py-2"><Badge cls="bg-indigo-50 text-indigo-700">{TYPE_LABEL[t.task_type]}</Badge></td>
+                  <td className="px-4 py-2 text-slate-600">{t.assignee_count}</td>
+                  <td className="px-4 py-2 text-right"><button className="text-indigo-600 hover:underline" onClick={() => setEdit({ kind: 'tasks', item: t })}>Edit</button></td>
+                </tr>
+              ))}
+              {!shown.length && <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-500">No tasks yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {edit && <EditModal {...edit} projects={projects} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load() }} />}
+    </div>
+  )
+}

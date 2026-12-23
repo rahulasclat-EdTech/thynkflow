@@ -9,6 +9,7 @@ const navItems = [
   { to: '/dashboard',   label: 'Dashboard',   icon: '▦',  adminOnly: false },
   { to: '/leads',       label: 'Leads',        icon: '👥', adminOnly: false },
   { to: '/activities',  label: 'Activities',   icon: '✅', adminOnly: false },
+  { to: '/digital-marketing', label: 'Digital Marketing', icon: '📱', adminOnly: false },
   { to: '/followups',   label: 'Follow Ups',   icon: '📅', adminOnly: false },
   { to: '/products',           label: 'Products',          icon: '📦', adminOnly: false },
   { to: '/product-analytics', label: 'Product Analytics', icon: '📊', adminOnly: false },

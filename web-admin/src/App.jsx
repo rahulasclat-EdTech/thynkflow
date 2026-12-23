@@ -13,7 +13,8 @@ import SettingsPage from './pages/SettingsPage'
 import ProductDashboardPage from './pages/ProductDashboardPage'
 import ProductAnalyticsPage from './pages/ProductAnalyticsPage'
 import EmailPage from './pages/EmailPage'
-import ActivityPage from './pages/ActivityPage'
+import UserTasksPage from './pages/UserTasksPage'
+import DigitalMarketingPage from './pages/DigitalMarketingPage'
 import ChatPage from './pages/ChatPage'
 import PerformancePage from './pages/PerformancePage'
 import CampaignsPage from './pages/CampaignsPage'
@@ -53,7 +54,8 @@ export default function App() {
           <Route path="users"       element={<AdminRoute><UsersPage /></AdminRoute>} />
           <Route path="settings"    element={<AdminRoute><SettingsPage /></AdminRoute>} />
           <Route path="email"       element={<EmailPage />} />
-          <Route path="activities"  element={<ActivityPage />} />
+          <Route path="activities"  element={<UserTasksPage />} />
+          <Route path="digital-marketing" element={<DigitalMarketingPage />} />
           <Route path="chat"        element={<ChatPage />} />
           <Route path="performance" element={<PerformancePage />} />
           <Route path="campaigns"     element={<AdminRoute><CampaignsPage /></AdminRoute>} />
