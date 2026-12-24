@@ -24,6 +24,7 @@ import {
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../context/AuthContext'
+import { trackCall } from '../../utils/callTracker'
 import api from '../../api/client'
 import COLORS from '../../utils/colors'
 import CalendarPicker from '../../components/CalendarPicker'
@@ -154,6 +155,7 @@ export default function FollowUpScreen({ navigation }) {
     const phone = (fu.phone || fu.lead_phone || '').replace(/\s+/g,'')
     if (!phone) return Alert.alert('No phone number')
     calledLeadRef.current = { id: fu.lead_id, name: fu.lead_name || fu.contact_name, phone }
+    trackCall(fu.lead_id)
     Linking.openURL(`tel:${phone}`)
     api.post(`/leads/${fu.lead_id}/communications`,{type:'call',direction:'outbound',note:'Follow-up call',is_followup:true,auto:true}).catch(()=>{})
   }

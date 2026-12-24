@@ -10,7 +10,7 @@ export default function UserTasksPage() {
   const [info, setInfo] = useState(null)
 
   const onLoaded = useCallback(res => setInfo({
-    has: res.data.length > 0,
+    has: res.data.length > 0 || res.assigned.length > 0,
     due: res.data.filter(t => t.status !== 'completed' && t.due_date <= res.today).length,
   }), [])
 

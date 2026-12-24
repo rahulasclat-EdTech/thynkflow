@@ -11,12 +11,14 @@ import { useAuth } from '../context/AuthContext'
 import { format } from 'date-fns'
 import * as XLSX from 'xlsx'
 import useLeadStatuses from '../hooks/useLeadStatuses'
+import CallDurationReport from '../components/CallDurationReport'
 
 const TABS = [
   { key: 'overview',   label: '📊 Overview' },
   { key: 'status',     label: '🏷️ Status Wise' },
   { key: 'agent',      label: '👤 Agent Wise' },
   { key: 'daily',      label: '📞 Daily Calls' },
+  { key: 'callduration', label: '⏱️ Call Duration' },
   { key: 'weekly',     label: '📅 Weekly' },
   { key: 'monthly',    label: '📆 Monthly' },
   { key: 'pipeline',   label: '🔽 Pipeline' },
@@ -497,7 +499,7 @@ export default function ReportsPage() {
       )}
       {(tab === 'pending' || tab === 'upcoming' || tab === 'followupsdone') && FUFilters}
 
-      {loading ? (
+      {tab === 'callduration' ? <CallDurationReport isAdmin={isAdmin} agents={agents} /> : loading ? (
         <div className="card p-12 text-center text-slate-400">
           <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           Loading report…

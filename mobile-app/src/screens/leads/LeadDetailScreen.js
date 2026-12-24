@@ -5,6 +5,7 @@ import {
   ActivityIndicator, StyleSheet, Linking, Alert, Modal, AppState
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
+import { trackCall } from '../../utils/callTracker'
 import api from '../../api/client'
 import { useAuth } from '../../context/AuthContext'
 import COLORS from '../../utils/colors'
@@ -179,6 +180,7 @@ export default function LeadDetailScreen({ route, navigation }) {
     const phone=(lead?.phone||'').replace(/\s+/g,'')
     if (!phone) return Alert.alert('No phone number')
     didCall.current = true
+    trackCall(lead.id)
     Linking.openURL(`tel:${phone}`)
     logComm('call', commNote||'Call from lead detail')
   }

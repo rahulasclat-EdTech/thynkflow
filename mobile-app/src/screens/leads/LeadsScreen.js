@@ -8,6 +8,7 @@ import {
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../context/AuthContext'
+import { trackCall } from '../../utils/callTracker'
 import api from '../../api/client'
 import COLORS from '../../utils/colors'
 import CalendarPicker from '../../components/CalendarPicker'
@@ -171,6 +172,7 @@ export default function LeadsScreen({ navigation }) {
     const phone = (lead.phone || '').replace(/\s+/g, '')
     if (!phone) return Alert.alert('No phone number')
     calledLeadRef.current = lead
+    trackCall(lead.id)
     Linking.openURL(`tel:${phone}`)
     api.post(`/leads/${lead.id}/communications`, { type:'call', direction:'outbound', note:'Call from app', auto:true }).catch(()=>{})
   }

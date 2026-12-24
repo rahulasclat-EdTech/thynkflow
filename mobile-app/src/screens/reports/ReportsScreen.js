@@ -9,6 +9,7 @@ import api from '../../api/client'
 import { useAuth } from '../../context/AuthContext'
 import COLORS from '../../utils/colors'
 import CalendarPicker from '../../components/CalendarPicker'
+import CallDurationReport from './CallDurationReport'
 
 const STATUS_COLORS = {
   new:            { bg: '#DBEAFE', text: '#1E40AF' },
@@ -64,6 +65,7 @@ const TABS = [
   { key: 'conversion', label: 'Conversion', icon: 'trending-up-outline' },
   { key: 'pipeline',   label: 'Pipeline',   icon: 'funnel-outline' },
   { key: 'daily',      label: 'Daily Calls',    icon: 'call-outline' },
+  { key: 'callduration', label: 'Call Duration', icon: 'timer-outline' },
   { key: 'statuschange', label: 'Status Changes', icon: 'sync-outline' },
   { key: 'followupsdone', label: 'Follow-ups Done', icon: 'checkmark-done-outline' },
 ]
@@ -476,6 +478,8 @@ export default function ReportsScreen({ navigation }) {
               })}
           </View>
         )}
+        {tab === 'callduration' && <CallDurationReport isAdmin={isAdmin} openLead={openLead} />}
+
         {tab === 'daily' && (
           <View style={{ gap: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

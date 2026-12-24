@@ -5,6 +5,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Colors, STATUS_COLORS } from '../../utils/colors'
+import { trackCall } from '../../utils/callTracker'
 import api from '../../api/client'
 import { format } from 'date-fns'
 
@@ -26,6 +27,7 @@ export default function LeadHistoryScreen({ route, navigation }) {
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Call Now', onPress: () => {
+          trackCall(lead.id)
           Linking.openURL(`tel:${lead.phone}`)
           setTimeout(() => navigation.navigate('PostCall', { lead }), 1000)
         }
