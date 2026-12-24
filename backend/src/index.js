@@ -22,6 +22,7 @@ const integrationRoutes    = require('./routes/integrations');
 const webhookRoutes        = require('./routes/webhooks');
 const inboundEmailRoutes   = require('./routes/inbound_email');
 const reminderRoutes       = require('./routes/reminders');
+const callRoutes           = require('./routes/calls');
 const digitalMarketingRoutes = require('./routes/digital_marketing');
 const registrationIntegrationRoutes = require('./routes/registration_integration');
 
@@ -55,6 +56,7 @@ app.use('/api/webhooks',      webhookRoutes);
 app.use('/api/inbound-email', inboundEmailRoutes);
 app.use('/api/reminders',     reminderRoutes);
 app.use('/api/digital-marketing', digitalMarketingRoutes);
+app.use('/api/calls',         callRoutes);
 app.use('/api',               registrationIntegrationRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'ThynkFlow' }));

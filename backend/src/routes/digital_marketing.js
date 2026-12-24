@@ -391,6 +391,51 @@ async function repeatPending(today, userId) {
   return rows
 }
 
+// The next 3 working days (Monday to Saturday) after today.
+function nextWorkingDays(today, count = 3) {
+  const days = []
+  for (let d = addDays(today, 1); days.length < count; d = addDays(d, 1)) if (dayOfWeek(d) !== 0) days.push(d)
+  return days
+}
+
+// Active allocations of one user, plus what will fall due in the next 3 days.
+// Upcoming entries are only calculated here, not saved: each is created on its
+// own due date as usual.
+async function lookAhead(userId, today) {
+  const { rows: assigned } = await db.query(`
+    SELECT a.id, a.task_id, a.weekday, a.weekdays,
+           a.effective_from::text AS effective_from, a.end_date::text AS end_date,
+           t.title AS task_title, t.task_type, t.category, t.qty, p.id AS project_id, p.name AS project_name
+    FROM dm_assignments a
+    JOIN dm_tasks t    ON t.id = a.task_id
+    JOIN dm_projects p ON p.id = t.project_id
+    WHERE a.user_id = $1 AND a.is_active AND t.is_active AND p.is_active
+      AND (t.task_type <> 'as_required'
+           OR EXISTS (SELECT 1 FROM dm_instances i WHERE i.assignment_id = a.id AND i.status IN ${OPEN}))
+    ORDER BY t.category, p.name, t.title
+  `, [userId])
+
+  const days = nextWorkingDays(today)
+  const end = days[days.length - 1]
+  // Entries that already exist (future "as required", moved weekly) must not be listed twice.
+  const { rows: existing } = await db.query(`
+    SELECT assignment_id, period_date::text AS period FROM dm_instances
+    WHERE user_id = $1 AND period_date >= $2`, [userId, addDays(today, -31)])
+  const made = new Set(existing.map(e => `${e.assignment_id}:${e.period}`))
+
+  const planned = []
+  for (const a of assigned) {
+    const from = a.effective_from > days[0] ? a.effective_from : days[0]
+    const to = a.end_date && a.end_date < end ? a.end_date : end
+    for (const o of occurrences(a.task_type, a.weekday, from, to, a.weekdays)) {
+      if (made.has(`${a.id}:${o.period}`)) continue
+      const { task_id, task_title, task_type, category, qty, project_id, project_name } = a
+      planned.push({ key: `${a.id}:${o.period}`, task_id, task_title, task_type, category, qty, project_id, project_name, due_date: o.due })
+    }
+  }
+  return { assigned, planned, next_days: days }
+}
+
 // The logged-in user's own list: everything still open + last 30 days completed.
 router.get('/my-tasks', auth, wrap(async (req, res) => {
   const today = todayIST()
@@ -402,7 +447,11 @@ router.get('/my-tasks', auth, wrap(async (req, res) => {
            OR (i.status = 'completed' AND (i.due_date >= $2 OR i.completed_at >= $2::date)))
     ORDER BY i.due_date, p.name, t.title
   `, [req.user.id, addDays(today, -30)])
-  res.json({ success: true, data: rows, today, repeats: await repeatPending(today, req.user.id) })
+  res.json({
+    success: true, data: rows, today,
+    repeats: await repeatPending(today, req.user.id),
+    ...await lookAhead(req.user.id, today),
+  })
 }))
 
 function cleanLinks(links) {
