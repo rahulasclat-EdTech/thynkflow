@@ -97,6 +97,8 @@ export default function Setup() {
   const [tasks, setTasks] = useState([])
   const [edit, setEdit] = useState(null)
   const [filter, setFilter] = useState('')
+  const [category, setCategory] = useState('')     // '' = all
+  const [frequency, setFrequency] = useState('')   // '' = all
 
   const load = useCallback(async () => {
     try {
@@ -107,7 +109,9 @@ export default function Setup() {
   useEffect(() => { load() }, [load])
   if (!projects) return <Spinner />
 
-  const shown = tasks.filter(t => !filter || String(t.project_id) === filter)
+  const shown = tasks.filter(t => (!filter || String(t.project_id) === filter)
+    && (!category || (t.category || 'none') === category)
+    && (!frequency || t.task_type === frequency))
 
   return (
     <div className="grid lg:grid-cols-3 gap-5 items-start">
@@ -130,11 +134,20 @@ export default function Setup() {
 
       <div className="card overflow-hidden lg:col-span-2">
         <div className="p-4 flex items-center justify-between gap-3 flex-wrap border-b border-slate-100">
-          <h3 className="font-bold text-slate-700">Task list</h3>
-          <div className="flex gap-2">
+          <h3 className="font-bold text-slate-700">Task list ({shown.length})</h3>
+          <div className="flex gap-2 flex-wrap">
             <select className="input !w-auto" value={filter} onChange={e => setFilter(e.target.value)}>
               <option value="">All projects</option>
               {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <select className="input !w-auto" aria-label="Task Type" value={category} onChange={e => setCategory(e.target.value)}>
+              <option value="">All task types</option>
+              {TASK_TYPES.map(c => <option key={c} value={c}>{c}</option>)}
+              {tasks.some(t => !t.category) && <option value="none">Not set</option>}
+            </select>
+            <select className="input !w-auto" aria-label="Frequency" value={frequency} onChange={e => setFrequency(e.target.value)}>
+              <option value="">All frequencies</option>
+              {Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
             <button className="btn-primary" disabled={!projects.some(p => p.is_active)}
               onClick={() => setEdit({ kind: 'tasks', item: { project_ids: projects.some(p => p.is_active && String(p.id) === filter) ? [Number(filter)] : [] } })}>+ Task</button>
@@ -157,7 +170,7 @@ export default function Setup() {
                   <td className="px-4 py-2 text-right"><button className="text-indigo-600 hover:underline" onClick={() => setEdit({ kind: 'tasks', item: t })}>Edit</button></td>
                 </tr>
               ))}
-              {!shown.length && <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-500">No tasks yet.</td></tr>}
+              {!shown.length && <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-500">{tasks.length ? 'No tasks match these filters.' : 'No tasks yet.'}</td></tr>}
             </tbody>
           </table>
         </div>
