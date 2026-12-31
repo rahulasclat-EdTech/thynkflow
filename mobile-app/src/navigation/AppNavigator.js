@@ -10,7 +10,7 @@ import { useAuth } from '../context/AuthContext'
 // Safe imports
 let LoginScreen, ProfileScreen, LeadsScreen, LeadDetailScreen,
     PostCallScreen, LeadHistoryScreen, DuplicatesScreen, DeletedLeadsScreen, FollowUpScreen,
-    ReportsScreen, DashboardScreen, ProductScreen, ChatNavigator
+    ReportsScreen, DashboardScreen, DigitalScreen, ChatNavigator
 
 const Placeholder = ({ name }) => (
   <View style={{ flex:1, alignItems:'center', justifyContent:'center', backgroundColor:'#F9FAFB' }}>
@@ -52,8 +52,8 @@ catch(e) { FollowUpScreen = () => <Placeholder name="Follow Ups" /> }
 try { ReportsScreen     = require('../screens/reports/ReportsScreen').default }
 catch(e) { ReportsScreen = () => <Placeholder name="Reports" /> }
 
-try { ProductScreen     = require('../screens/products/ProductScreen').default }
-catch(e) { ProductScreen = () => <Placeholder name="Products" /> }
+try { DigitalScreen     = require('../screens/digital/DigitalScreen').default }
+catch(e) { DigitalScreen = () => <Placeholder name="Digital" /> }
 
 try { ChatNavigator     = require('../screens/chat/ChatScreen').default }
 catch(e) { ChatNavigator = () => <Placeholder name="Chat" /> }
@@ -100,7 +100,7 @@ function MainTabs() {
           const icons = {
             Dashboard: focused ? 'grid'          : 'grid-outline',
             Leads:     focused ? 'people'        : 'people-outline',
-            Products:  focused ? 'cube'          : 'cube-outline',
+            Digital:   focused ? 'megaphone'     : 'megaphone-outline',
             FollowUps: focused ? 'alarm'         : 'alarm-outline',
             Reports:   focused ? 'bar-chart'     : 'bar-chart-outline',
             Chat:      focused ? 'chatbubbles'   : 'chatbubbles-outline',
@@ -111,7 +111,8 @@ function MainTabs() {
       })}>
       <Tab.Screen name="Dashboard" component={DashboardScreen} />
       <Tab.Screen name="Leads"     component={LeadsStack} />
-      <Tab.Screen name="Products"  component={ProductScreen} />
+      {/* Products tab is hidden; screens/products/ProductScreen.js is kept to restore it. */}
+      <Tab.Screen name="Digital"   component={DigitalScreen} />
       <Tab.Screen name="FollowUps" component={FollowUpsStack} options={{ title: 'Follow-ups' }} />
       <Tab.Screen name="Reports"   component={ReportsScreen} />
       <Tab.Screen name="Chat"      component={ChatNavigator} />

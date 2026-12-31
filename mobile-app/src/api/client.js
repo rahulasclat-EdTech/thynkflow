@@ -18,7 +18,9 @@ api.interceptors.response.use(
   res => res.data,
   err => {
     const message = err.response?.data?.message || err.message || 'Network error'
-    return Promise.reject(new Error(message))
+    const error = new Error(message)
+    error.status = err.response?.status
+    return Promise.reject(error)
   }
 )
 
