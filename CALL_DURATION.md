@@ -16,6 +16,7 @@ It is the time the app is in the background after Call is tapped. It is an estim
 - includes dialling and ringing, so an unanswered call still has a duration;
 - ends early if the user switches back to ThynkFlow during the call;
 - runs long if the user does something else after hanging up before returning;
-- shows "Not captured" if the app was closed by the phone during the call, the dialer never opened, or the gap exceeded 2 hours.
+- shows "Not captured" if the dialer never opened, the gap exceeded 2 hours, or the phone closed the app during the call and it was not reopened within 30 minutes;
+- is kept on the phone and retried until the server accepts it (up to 7 days, latest 10 calls).
 
 Calls made from the web, or dialled directly from the phone, are not recorded. Data starts from installation of the new app.

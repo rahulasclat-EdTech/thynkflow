@@ -7,8 +7,10 @@
 ## Use
 1. **Digital Marketing → Projects & Task List** (admin): add projects, then tasks with a Task Type (Creative Design, Blog Writing, Posting, SEO Activity, Website Activity, Report, Blog Posting, Blog Sharing) a Frequency and a Qty (how many per due date). Users enter the quantity done; a task can be marked completed only when it reaches the Qty, otherwise save it as In progress. Tasks created before Task Type existed show "Not set"; edit them to choose one. Tick several projects to create the same task in each; after that, each copy is edited and allocated separately.
 2. **Allocation** (admin): tick tasks and users, choose the start date, press Allocate.
-3. Users see their entries under **Activities → Digital Marketing** (or Digital Marketing → My Tasks). There they can filter by project and Task Type, see assigned / pending / overdue counts, and view the next 3 working days.
-4. **Reports**: user / task / project / task type / day / week / month, completion, pending and repeat pending; Excel export.
+3. Mobile app: the **Digital** tab (it replaces the Products tab) shows each user their own tasks to update. Admins also get a **User wise** view. Setup, allocation and reports are on web.
+   - Web: **Digital Marketing → User wise Tasks** (admin) lists allocations by user and project, broken up by frequency, with Excel export.
+4. Users see their entries under **Activities → Digital Marketing** (or Digital Marketing → My Tasks). There they can filter by project and Task Type, see assigned / pending / overdue counts, and view the next 3 working days.
+5. **Reports**: user / task / project / task type / day / week / month, completion, pending and repeat pending; Excel export.
 
 ## Rules
 | Frequency | When it appears |

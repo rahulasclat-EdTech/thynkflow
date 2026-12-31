@@ -5,13 +5,14 @@ import MyTasks from '../components/dm/MyTasks'
 import Setup from '../components/dm/Setup'
 import Allocation from '../components/dm/Allocation'
 import Reports from '../components/dm/Reports'
+import UserSummary from '../components/dm/UserSummary'
 
 export default function DigitalMarketingPage() {
   const { isAdmin } = useAuth()
   const [params, setParams] = useSearchParams()
   const tabs = [
     ['my', 'My Tasks', MyTasks],
-    ...(isAdmin ? [['setup', 'Projects & Task List', Setup], ['allocation', 'Allocation', Allocation]] : []),
+    ...(isAdmin ? [['setup', 'Projects & Task List', Setup], ['allocation', 'Allocation', Allocation], ['users', 'User wise Tasks', UserSummary]] : []),
     ['reports', 'Reports', Reports],
   ]
   const current = tabs.find(t => t[0] === params.get('tab')) || tabs[0]
